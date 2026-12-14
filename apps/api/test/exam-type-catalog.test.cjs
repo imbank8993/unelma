@@ -115,7 +115,9 @@ test('SKD status is pending while grading and unmapped when a subtest has no que
     assert.equal(publicPassResult(unmapped).unmapped_question_count, undefined);
 });
 
-test('cancelled and psychometric questions never count toward raw or subtest scores', () => {
+// Soal psikometri (mis. TKP berbentuk SJT) dihitung dari bobot opsi yang dipilih,
+// bukan dari `score` yang selalu 0; lihat personality-skd-score.test.cjs.
+test('cancelled questions never count; psychometric ones count only their option weights', () => {
     const questions = [
         { id: 'a', type: 'mcq', score_default: 5, topic: 'TWK' },
         { id: 'b', type: 'mcq', score_default: 5, topic: 'TWK', metadata: { score_excluded: true } },
@@ -124,8 +126,10 @@ test('cancelled and psychometric questions never count toward raw or subtest sco
         { id: 'k', type: 'mcq', score_default: 5, topic: 'TKP' },
     ];
     const result = evaluateExamPass(skd, finished, questions, answersFor(questions, () => 5));
+    // SJT tanpa opsi berbobot: ikut terhitung sebagai soal, tetapi 0 dari 0 poin.
     assert.equal(result.subtests[0].score, 5);
-    assert.equal(result.subtests[0].question_count, 1);
+    assert.equal(result.subtests[0].max_score, 5);
+    assert.equal(result.subtests[0].question_count, 2);
     assert.equal(result.raw_max_score, 15);
 });
 

@@ -335,6 +335,7 @@ export default function StudentResultDetailsPage() {
                     <p className="text-sm font-medium text-blue-700">{attempt.needs_manual_grading ? 'Nilai sementara' : 'Nilai akhir'}</p>
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-blue-700 tabular-nums">{gradingPending ? '—' : totalScore.toFixed(2)}</p>
                     <p className="mt-2 text-xs text-blue-600">{gradingPending ? 'Sedang diproses' : `${scoreLabel} · ${(attempt.score_type || studentScoreType(attempt.exams)) === 'classical' ? 'Skala 0–100' : 'Skala 200–800'}`}</p>
+                    {details.personalitySummary?.totalScore != null && <p className="mt-1 text-xs font-semibold text-indigo-700">Skor kepribadian: {details.personalitySummary.totalScore.toLocaleString('id-ID', { maximumFractionDigits: 2 })} poin</p>}
                 </div>}
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                     <p className="text-sm font-medium text-slate-500">{onlyPersonality ? 'Soal kepribadian' : 'Jawaban benar'}</p>

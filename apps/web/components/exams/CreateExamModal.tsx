@@ -82,6 +82,7 @@ interface ExamFormData {
     showResults: boolean;
     studentScoreType: StudentScoreType;
     showAnswerKeys: boolean;
+    answerKeysAfterFinish: boolean;
     complexScoringRule: PASComplexScoringRule;
     categorizationScoringRule: PASComplexScoringRule;
     matchingScoringRule: PASComplexScoringRule;
@@ -134,6 +135,7 @@ const DEFAULT_FORM_DATA: ExamFormData = {
     showResults: false,
     studentScoreType: 'classical',
     showAnswerKeys: false,
+    answerKeysAfterFinish: false,
     // Ujian baru: ketiga aturan skor bawaannya proporsional.
     complexScoringRule: 'proportional',
     categorizationScoringRule: 'proportional',
@@ -335,6 +337,7 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                 showResults: exam.show_results ?? false,
                 studentScoreType: studentScoreType(exam),
                 showAnswerKeys: exam.metadata?.show_answer_keys === true,
+                answerKeysAfterFinish: exam.metadata?.answer_keys_after_finish === true,
                 // Ujian lama tanpa nilai tersimpan = utuh per soal, dan Kategorisasi mengikuti
                 // Benar-Salah seperti sebelum keduanya dipisah (sama dengan server).
                 complexScoringRule: exam.metadata?.complex_scoring_rule === 'proportional' ? 'proportional' : 'official',
@@ -729,6 +732,7 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                 showResults: formData.showResults,
                 studentScoreType: formData.studentScoreType,
                 showAnswerKeys: formData.showAnswerKeys,
+                answerKeysAfterFinish: formData.showAnswerKeys && formData.answerKeysAfterFinish,
                 complexScoringRule: formData.complexScoringRule,
                 categorizationScoringRule: formData.categorizationScoringRule,
                 matchingScoringRule: formData.matchingScoringRule,
@@ -1543,9 +1547,17 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                                 className="w-4 h-4 shrink-0 rounded border-slate-300 text-[#3083FF] focus:ring-[#3083FF]/20" />
                             <span>Buka pembahasan</span>
                         </label>
+                        {formData.showAnswerKeys && !formData.isForever && (
+                            <label className="ml-6 flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
+                                <input type="checkbox" checked={formData.answerKeysAfterFinish}
+                                    onChange={(e) => setFormData(prev => ({ ...prev, answerKeysAfterFinish: e.target.checked }))}
+                                    className="w-4 h-4 shrink-0 rounded border-slate-300 text-[#3083FF] focus:ring-[#3083FF]/20" />
+                                <span>Langsung setelah siswa selesai</span>
+                            </label>
+                        )}
                         <p id="exam-answer-keys-hint" className="pl-6 text-[11px] leading-relaxed text-slate-500">
-                            {formData.isForever
-                                ? 'Muncul begitu siswa selesai mengerjakan (nilai harus dibuka).'
+                            {formData.isForever || (formData.showAnswerKeys && formData.answerKeysAfterFinish)
+                                ? 'Muncul begitu siswa selesai mengerjakan (nilai harus dibuka). Cocok untuk try-out/latihan.'
                                 : 'Setelah semua sesi selesai dan nilai dibuka.'}
                         </p>
                         {formData.scoringTypes.some((t) => t.startsWith('irt_')) && (

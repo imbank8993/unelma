@@ -1173,6 +1173,7 @@ export class ExamAdminService {
             student_score_type: studentScoreType({ scoring_type: dto.scoringType || 'classical',
                 metadata: { student_score_type: dto.studentScoreType ?? existing.student_score_type } }),
             show_answer_keys: dto.showAnswerKeys ?? existing.show_answer_keys ?? false,
+            answer_keys_after_finish: dto.answerKeysAfterFinish ?? existing.answer_keys_after_finish ?? false,
             // Ujian baru: ketiga aturan bawaannya proporsional. Ujian lama tanpa bidang ini
             // tetap utuh per soal untuk Benar-Salah, dan Kategorisasi mengikuti Benar-Salah
             // (lihat `complex-scoring.ts`), supaya nilai yang sudah ada tidak bergeser.

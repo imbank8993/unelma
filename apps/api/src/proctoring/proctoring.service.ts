@@ -1,5 +1,6 @@
 import { clientContextChange, validateSyncHealth, type ClientSyncHealth } from '../common/exam-monitoring';
 import { examDeadline } from '../common/exam-deadline';
+import { answerKeysMayBeVisible } from '../common/answer-key-release';
 import { hasCommittedSubmitIntent } from '../common/submission-commitment';
 import { STUDENT_SECURITY_EVENTS, persistSubmissionSecurityEvents, securityEventCounters, validateStudentSecurityMetadata,
     validateSubmissionSecurityEvents } from '../common/student-security-events';
@@ -618,9 +619,7 @@ export class ProctoringService {
                 .select('show_results, end_time, metadata').eq('id', (attempt as { exam_id: string }).exam_id).maybeSingle();
             if (examError || !exam) throw new BadRequestException('Pengaturan ujian belum dapat diperiksa.');
             const [releaseClock] = await db.raw<Array<{ now: Date }>>('SELECT clock_timestamp() AS now');
-            const endMs = Date.parse(exam.end_time || '');
-            if (exam.show_results === true && exam.metadata?.show_answer_keys === true &&
-                Number.isFinite(endMs) && new Date(releaseClock.now).getTime() >= endMs) {
+            if (answerKeysMayBeVisible(exam, new Date(releaseClock.now))) {
                 throw new BadRequestException('Kunci jawaban ujian ini sudah dibuka untuk siswa. Tutup kunci jawaban ' +
                     'terlebih dahulu, atau gunakan ujian/paket soal lain untuk susulan.');
             }
@@ -832,9 +831,7 @@ export class ProctoringService {
 
             const [clock] = await db.raw<Array<{ now: Date }>>('SELECT clock_timestamp() AS now');
             const now = new Date(clock.now);
-            const endMs = Date.parse(exam.end_time || '');
-            if (exam.show_results === true && exam.metadata?.show_answer_keys === true &&
-                Number.isFinite(endMs) && now.getTime() >= endMs) {
+            if (answerKeysMayBeVisible(exam, now)) {
                 throw new BadRequestException('Kunci jawaban ujian ini sudah dibuka untuk siswa. Tutup kunci jawaban ' +
                     'terlebih dahulu, atau gunakan ujian/paket soal lain untuk susulan.');
             }

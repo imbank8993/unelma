@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { DbSession } from '../prisma/prisma-db-adapter';
 import { chunk } from './chunk';
+import { isPersonalityType, personalityMaxPoints, personalityPoints } from './personality-points';
 import { readExamQuestionVersion } from './exam-question-snapshots';
 import { withQuestionTopics } from './exam-question-topics';
 import {
@@ -65,15 +66,17 @@ export interface PassQuestion {
     score_default?: unknown;
     metadata?: unknown;
     type?: string;
+    bank_question_options?: unknown;
 }
 
 export interface PassAnswer {
     question_id: string;
     score?: number | string | null;
+    selected_option_id?: string | null;
+    essay_answer?: string | null;
 }
 
 const FINISHED = new Set(['submitted', 'auto_submitted']);
-const NON_ACADEMIC = new Set(['likert', 'sjt', 'forced_choice', 'checklist', 'ranking', 'paired_comparison']);
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -97,7 +100,7 @@ export function subtestForTopic(subtests: ExamSubtestRule[], topic: string | nul
 
 function isCounted(question: PassQuestion): boolean {
     const metadata = (question.metadata && typeof question.metadata === 'object' ? question.metadata : {}) as Record<string, unknown>;
-    return metadata.score_excluded !== true && !NON_ACADEMIC.has((question.type || '').toLowerCase());
+    return metadata.score_excluded !== true;
 }
 
 /** Apakah perhitungan butuh soal & jawaban (bukan cukup `total_score`). */
@@ -117,9 +120,11 @@ export function evaluateExamPass(
     const pending = !FINISHED.has(attempt.status || '') || total == null || attempt.needs_manual_grading === true;
 
     const scores = new Map<string, number>();
+    const rawAnswers = new Map<string, unknown>();
     for (const answer of answers) {
         const value = numeric(answer.score);
         if (value != null) scores.set(answer.question_id, (scores.get(answer.question_id) || 0) + value);
+        rawAnswers.set(answer.question_id, answer.essay_answer ?? answer.selected_option_id ?? null);
     }
     const subtests = rule.pass_rule.mode === 'passing_grade' ? rule.pass_rule.subtests : [];
     const rows = new Map<string, ExamSubtestResult>(subtests.map(subtest => [subtest.key, {
@@ -131,8 +136,11 @@ export function evaluateExamPass(
     let unmapped = 0;
     for (const question of questions) {
         if (!isCounted(question)) continue;
-        const earned = scores.get(question.id) || 0;
-        const max = numeric(question.score_default) ?? 0;
+        // Soal kepribadian (mis. TKP berbentuk SJT/Likert): poinnya hanya ada di
+        // skor dimensi, jadi dihitung dari jawaban dan bobot opsinya.
+        const personality = isPersonalityType(question.type);
+        const earned = personality ? personalityPoints(question, rawAnswers.get(question.id)) : scores.get(question.id) || 0;
+        const max = personality ? personalityMaxPoints(question) : numeric(question.score_default) ?? 0;
         rawScore += earned;
         rawMax += max;
         if (!subtests.length) continue;
@@ -195,7 +203,7 @@ export async function examPassStatuses(
             ? preloaded.questions
             : await withQuestionTopics(db, ((preloaded.questions as any) || await readExamQuestionVersion(db, exam.id)) as any);
         for (const ids of chunk(attempts.map(attempt => attempt.id), 300)) {
-            const { data, error } = await db.from('cbt_answers').select('attempt_id, question_id, score').in('attempt_id', ids);
+            const { data, error } = await db.from('cbt_answers').select('attempt_id, question_id, score, selected_option_id, essay_answer').in('attempt_id', ids);
             if (error) throw new BadRequestException('Nilai per subtes belum dapat dihitung.');
             for (const row of (data || []) as Array<PassAnswer & { attempt_id: string }>) {
                 const list = answers.get(row.attempt_id) || [];

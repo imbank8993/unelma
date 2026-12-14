@@ -573,6 +573,8 @@ export interface ExamInput {
     showResults?: boolean;
     studentScoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
     showAnswerKeys?: boolean;
+    /** Pembahasan dibuka per siswa begitu selesai, tanpa menunggu jadwal berakhir. */
+    answerKeysAfterFinish?: boolean;
     /** Skor Benar-Salah, Kategorisasi, dan Menjodohkan; terkunci setelah ada siswa yang mengerjakan. */
     complexScoringRule?: 'official' | 'proportional';
     categorizationScoringRule?: 'official' | 'proportional';

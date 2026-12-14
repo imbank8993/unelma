@@ -91,6 +91,11 @@ class ExamFieldsDto {
     @IsBoolean()
     showAnswerKeys?: boolean;
 
+    @ApiPropertyOptional({ description: 'Pembahasan dibuka per siswa begitu pengerjaannya selesai, tanpa menunggu jadwal berakhir.' })
+    @IsOptional()
+    @IsBoolean()
+    answerKeysAfterFinish?: boolean;
+
     @ApiPropertyOptional({ enum: ['official', 'proportional'], default: 'proportional',
         description: 'Skor Benar-Salah: utuh per soal atau proporsional per pernyataan.' })
     @IsOptional()

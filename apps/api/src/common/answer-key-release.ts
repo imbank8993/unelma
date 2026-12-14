@@ -13,18 +13,35 @@ export function isUntimedExam(exam: any): boolean {
     return exam?.end_time === null;
 }
 
+/** Guru memilih "Pembahasan langsung setelah siswa selesai" untuk ujian ini. */
+export function releasesKeysAfterFinish(exam: any): boolean {
+    return exam?.metadata?.answer_keys_after_finish === true || isUntimedExam(exam);
+}
+
+/**
+ * Apakah ada siswa yang mungkin sudah melihat kunci jawaban ujian ini. Dipakai
+ * untuk menolak susulan/mulai ulang: mengulang dengan kunci di tangan.
+ */
+export function answerKeysMayBeVisible(exam: any, now: Date): boolean {
+    if (exam?.show_results !== true || exam?.metadata?.show_answer_keys !== true) return false;
+    if (releasesKeysAfterFinish(exam)) return true;
+    const end = Date.parse(exam?.end_time || '');
+    return Number.isFinite(end) && now.getTime() >= end;
+}
+
 /**
  * Scores and answer keys have independent release policies. Fail closed on missing schedules.
  *
  * Semua pemanggil hanya memeriksa pengerjaan siswa yang SUDAH selesai. Untuk
- * ujian tanpa batas waktu pembahasan dibuka per siswa begitu pengerjaannya
- * selesai; untuk ujian terjadwal tetap menunggu jadwal dan seluruh sesi selesai.
+ * ujian tanpa batas waktu, atau yang diatur guru "langsung setelah siswa
+ * selesai", pembahasan dibuka per siswa begitu pengerjaannya selesai; ujian
+ * lain tetap menunggu jadwal dan seluruh sesi selesai.
  */
 export async function assertAnswerKeysReleased(db: DbService, exam: any): Promise<void> {
     if (exam?.show_results !== true || exam?.metadata?.show_answer_keys !== true) {
         throw new ForbiddenException('Kunci jawaban dan pembahasan belum dibuka oleh guru.');
     }
-    if (isUntimedExam(exam)) {
+    if (releasesKeysAfterFinish(exam)) {
         await assertScoringFinalized(db, exam);
         return;
     }
