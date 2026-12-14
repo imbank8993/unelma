@@ -9,6 +9,12 @@ import {
     type ExamTypeCatalog,
 } from '../common/exam-type-catalog';
 import { LEARNING_PROGRAM_CATALOG_SETTING_KEY, normalizeLearningProgramCatalog } from '../common/learning-programs';
+import {
+    normalizePageVisibility,
+    PAGE_VISIBILITY_SETTING_KEY,
+    parsePageVisibility,
+    type PageVisibilitySettings,
+} from '../common/page-visibility';
 
 export interface SettingRow {
     id: string;
@@ -186,6 +192,12 @@ export class SettingsService {
         return parseExamTypeCatalog(row?.value ?? null);
     }
 
+    /** Halaman yang disembunyikan Admin; belum pernah disimpan = semua tampil. */
+    async getPageVisibility(): Promise<PageVisibilitySettings> {
+        const row = await this.findRawOne(PAGE_VISIBILITY_SETTING_KEY);
+        return parsePageVisibility(row?.value ?? null);
+    }
+
     async getSchoolTimeZone(): Promise<string> {
         const info = await this.getSchoolTimeZoneInfo();
         return info.timeZone;
@@ -203,6 +215,7 @@ export class SettingsService {
         if (key === EXAM_ADMINISTRATION_SETTING_KEY) value = normalizeExamAdministrationSettings(value);
         if (key === EXAM_TYPE_CATALOG_SETTING_KEY) value = normalizeExamTypeCatalog(value);
         if (key === LEARNING_PROGRAM_CATALOG_SETTING_KEY) value = normalizeLearningProgramCatalog(value);
+        if (key === PAGE_VISIBILITY_SETTING_KEY) value = normalizePageVisibility(value);
         const { error } = await this.db.from('acca_settings').upsert(
             { key, value, updated_at: new Date().toISOString() },
             { onConflict: 'key' },

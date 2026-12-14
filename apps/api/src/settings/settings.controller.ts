@@ -12,6 +12,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthUser } from '@acca-cbt/shared';
 import { AllowInternalKey } from '../auth/allow-internal-key.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -51,6 +52,16 @@ export class SettingsController {
     async getExamTypes() {
         // Dibaca form pembuatan ujian (Guru/Proktor/Admin); tidak memuat data sensitif.
         return { catalog: await this.settings.getExamTypeCatalog() };
+    }
+
+    @Get('page-visibility')
+    @Public()
+    @ApiOperation({ summary: 'Halaman yang disembunyikan Admin (dibaca sidebar dan halaman publik)' })
+    async getPageVisibility() {
+        // Publik karena halaman tanpa login (Daftar, Informasi) juga memeriksanya.
+        // Isinya hanya daftar id halaman; tidak ada data sensitif. Penulisan tetap
+        // lewat PUT /settings yang khusus Admin.
+        return { visibility: await this.settings.getPageVisibility() };
     }
 
     @Get(':key')

@@ -3,6 +3,7 @@
 import BottomNav from '@/app/components/BottomNav';
 import DashboardLoading from '@/app/components/DashboardLoading';
 import Header, { type HeaderUser } from '@/app/components/Header';
+import PageUnavailable from '@/app/components/PageUnavailable';
 import Sidebar from '@/app/components/Sidebar';
 import ProfileCompletionModal from '@/app/components/ProfileCompletionModal';
 import { getAccountProfile } from '@/lib/api/account';
@@ -10,6 +11,8 @@ import { getExamTypeCatalog, getSetting, type AppConfig } from '@/lib/api/settin
 import { applyExamTypeLabels } from '@/lib/exam-types';
 import { loadLearningProgramCatalog } from '@/lib/learning-catalog';
 import { getDashboardPageTitle } from '@/lib/dashboard-navigation';
+import { findHiddenPage } from '@/lib/page-visibility-catalog';
+import { getKnownHiddenPages, loadHiddenPages, useHiddenPages } from '@/lib/page-visibility';
 import {
     getActiveRoleFromStorage,
     getRoleFromPath,
@@ -52,6 +55,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const lastResolvedPath = useRef<string | null>(null);
     const pathRoleRef = useRef<DashboardRole | null>(null);
     const scrollPosRef = useRef(0);
+    // Halaman yang disembunyikan Admin (Pengaturan → Tampilan Halaman); dimuat ulang tiap pindah halaman.
+    const hiddenPages = useHiddenPages(pathname) ?? getKnownHiddenPages();
 
     const changeMobileOpen = (open: boolean) => {
         if (open && !mobileOpen) scrollPosRef.current = window.scrollY;
@@ -132,6 +137,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     [profileData, appConfig] = await Promise.all([
                         getAccountProfile().catch(() => null),
                         getSetting<AppConfig>('app_config').catch(() => null),
+                        // Dimuat sebelum konten tampil agar halaman tersembunyi tidak sempat terlihat.
+                        loadHiddenPages(),
                     ]);
                     if (appConfig?.app_subtitle) setAppSubtitle(appConfig.app_subtitle);
                     const extUser = user as unknown as ExtendedUser;
@@ -282,6 +289,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         );
     }
 
+    // Admin/Superadmin tidak pernah diblokir, jadi Admin tidak bisa mengunci dirinya sendiri.
+    // Penegakan ini hanya di tampilan; endpoint API halaman tersebut tidak ikut menolak.
+    const content = findHiddenPage(pathname, activeRoleCtx.role, hiddenPages)
+        ? <PageUnavailable homeHref={ROLE_TO_DASHBOARD_PATH[activeRoleCtx.role] || '/dashboard'} />
+        : children;
+
     const isQuestionEditRoute = pathname.includes('/questions/') && pathname.endsWith('/edit');
     const isLearningReaderRoute = /^\/dashboard\/learning\/[^/]+\/?$/.test(pathname);
     // Lembar cetak berdiri sendiri: tanpa sidebar, header, maupun bottom nav
@@ -289,18 +302,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const isPrintRoute = /^\/dashboard\/[^/]+\/questions\/[^/]+\/print\/?$/.test(pathname);
 
     if (isPrintRoute) {
-        return <div className="print-route bg-slate-200 text-slate-900 print:bg-white">{children}</div>;
+        return <div className="print-route bg-slate-200 text-slate-900 print:bg-white">{content}</div>;
     }
 
     if (isLearningReaderRoute) {
-        return <div className="bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">{children}</div>;
+        return <div className="bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">{content}</div>;
     }
 
     if (isQuestionEditRoute) {
         return (
             <div className="min-h-screen bg-slate-50 text-slate-900">
                 <main className="min-h-screen p-0 m-0">
-                    {children}
+                    {content}
                 </main>
             </div>
         );
@@ -315,6 +328,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 isOpen={mobileOpen}
                 setIsOpen={changeMobileOpen}
                 activeRole={activeRoleCtx}
+                hiddenPages={hiddenPages}
             />
             <div className="dashboard-content-wrapper">
                 <Header
@@ -338,7 +352,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     }`}
                 >
                     <div className="px-3 sm:px-4 lg:px-6 py-3 sm:py-6 print:p-0!">
-                        {children}
+                        {content}
                     </div>
                 </main>
                 <BottomNav

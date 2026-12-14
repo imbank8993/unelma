@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { getDashboardMenu } from '@/lib/dashboard-navigation';
+import { filterHiddenMenu } from '@/lib/page-visibility-catalog';
 import { getUserRole, type Role } from '@/lib/rbac';
 import { getSessionUser } from '@/lib/session';
 import Link from 'next/link';
@@ -16,6 +17,8 @@ export interface SidebarProps {
     isOpen?: boolean;
     setIsOpen?: (v: boolean) => void;
     activeRole?: { role: Role } | null;
+    /** Id halaman yang disembunyikan Admin untuk peran tertentu. */
+    hiddenPages?: readonly string[];
 }
 
 export default function Sidebar({
@@ -24,6 +27,7 @@ export default function Sidebar({
     isOpen,
     setIsOpen,
     activeRole,
+    hiddenPages = [],
 }: SidebarProps) {
     const pathname = usePathname();
 
@@ -75,7 +79,11 @@ export default function Sidebar({
 
     const role = getRole();
 
-    const menuItems = useMemo(() => getDashboardMenu(activeRole?.role ?? role), [role, activeRole]);
+    const menuRole = activeRole?.role ?? role;
+    const menuItems = useMemo(
+        () => filterHiddenMenu(getDashboardMenu(menuRole), menuRole, hiddenPages),
+        [menuRole, hiddenPages],
+    );
 
     // Auto expand parent submenu if current route matches any child
     useEffect(() => {
