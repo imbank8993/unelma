@@ -5,6 +5,8 @@ import { selectedStudentScore, studentScoreType, STUDENT_SCORE_LABELS } from '@a
 import { TopicAnalysisPanel } from '@/app/components/monitoring/TopicAnalysisPanel';
 import { PassResultDetail } from '@/components/exams/PassResultBadge';
 import { QuestionRenderer } from '@/app/components/questions/QuestionRenderer';
+import { LatexRenderer } from '@/app/components/questions/LatexRenderer';
+import { safeExternalUrl } from '@/lib/safe-url';
 import { QuestionSearchBar } from '@/app/components/QuestionSearchBar';
 import { matchesQuestionSearch } from '@/lib/question-search';
 import { getAttemptDetailsResult,type StudentAttemptAnswer,type StudentAttemptDetails,type StudentResultQuestion } from '@/lib/api/students';
@@ -12,7 +14,7 @@ import { formatSchoolDateTime } from '@/lib/school-time';
 import { getSessionUser } from '@/lib/session';
 import { useSchoolTimeZone } from '@/lib/useSchoolTimeZone';
 import { AnimatePresence,motion } from 'framer-motion';
-import { BarChart3,BookOpen,Brain,Clock,Info,Loader2 } from 'lucide-react';
+import { BarChart3,BookOpen,Brain,Clock,Info,Lightbulb,Loader2 } from 'lucide-react';
 import { useParams,useRouter } from 'next/navigation';
 import { useCallback,useEffect,useState } from 'react';
 
@@ -57,6 +59,29 @@ function StudentAnswerAnalysis({ answer, index }: {
                     showFeedbackLabels={false}
                 />
             </div>
+            <QuestionExplanation explanation={question.explanation} />
+        </div>
+    );
+}
+
+/** Teks, video, dan PDF pembahasan yang ditulis guru untuk satu soal. */
+function QuestionExplanation({ explanation }: { explanation?: StudentResultQuestion['explanation'] }) {
+    if (!explanation) return null;
+    const videoUrl = safeExternalUrl(explanation.videoUrl);
+    const pdfUrl = safeExternalUrl(explanation.pdfUrl);
+    if (!explanation.html && !videoUrl && !pdfUrl) return null;
+    return (
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3 sm:p-3.5 text-sm text-slate-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-slate-100">
+            <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                <Lightbulb size={14} aria-hidden="true" /> Pembahasan
+            </p>
+            {explanation.html && <LatexRenderer text={explanation.html} />}
+            {(videoUrl || pdfUrl) && (
+                <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+                    {videoUrl && <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300">Tonton video pembahasan</a>}
+                    {pdfUrl && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300">Buka PDF pembahasan</a>}
+                </div>
+            )}
         </div>
     );
 }

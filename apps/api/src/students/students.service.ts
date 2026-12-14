@@ -26,6 +26,19 @@ import { personalityResultSummary } from '../common/personality-result';
 /** Status attempt yang berarti siswa sudah selesai mengerjakan. */
 const FINISHED_STATUSES = ['submitted', 'auto_submitted'];
 
+/** Pembahasan satu soal: teks dari bank (atau salinan soal), plus lampiran PDF/video. */
+export function explanationOf(
+    question: { metadata?: unknown },
+    bank?: { html: string | null; pdfUrl: string | null; videoUrl: string | null },
+): { html: string | null; pdfUrl: string | null; videoUrl: string | null } | null {
+    const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : null;
+    const metadata = (question.metadata && typeof question.metadata === 'object' ? question.metadata : {}) as Record<string, unknown>;
+    const html = text(bank?.html) ?? text(metadata.pembahasan) ?? text(metadata.explanation);
+    const pdfUrl = text(bank?.pdfUrl);
+    const videoUrl = text(bank?.videoUrl);
+    return html || pdfUrl || videoUrl ? { html, pdfUrl, videoUrl } : null;
+}
+
 /**
  * Data siswa atas dirinya sendiri: kelas, jadwal ujian, dan hasil.
  *
@@ -551,6 +564,7 @@ export class StudentsService {
         // Bank edits must not change the keys shown for an existing exam snapshot.
         const questions = await withQuestionTopics(this.db, questionVersion);
         const answersByQuestion = new Map(((answers as any[]) || []).map(answer => [answer.question_id, answer]));
+        const explanations = await this.loadExplanations(questions.map((question: any) => question.id));
 
         return {
             attempt: publicAttempt,
@@ -577,10 +591,29 @@ export class StudentsService {
                         type: question.type, score_default: question.score_default,
                         metadata: question.metadata,
                         options: question.bank_question_options || [],
+                        explanation: explanationOf(question, explanations.get(question.id)),
                     },
                 };
             }),
         };
+    }
+
+    /**
+     * Pembahasan tidak ikut salinan soal ujian (tidak memengaruhi nilai), jadi
+     * dibaca dari bank soal. Soal yang sudah dihapus dari bank tetap memakai
+     * `metadata.pembahasan` dari salinannya. Gagal baca = tanpa lampiran, bukan error.
+     */
+    private async loadExplanations(questionIds: string[]) {
+        const rows = new Map<string, { html: string | null; pdfUrl: string | null; videoUrl: string | null }>();
+        if (!questionIds.length) return rows;
+        const { data, error } = await this.db.from('cbt_bank_questions')
+            .select('id, explanation_html, explanation_pdf_url, explanation_video_url').in('id', questionIds);
+        if (error) return rows;
+        for (const row of (data as any[]) || []) {
+            rows.set(row.id, { html: row.explanation_html || null, pdfUrl: row.explanation_pdf_url || null,
+                videoUrl: row.explanation_video_url || null });
+        }
+        return rows;
     }
 
     /**

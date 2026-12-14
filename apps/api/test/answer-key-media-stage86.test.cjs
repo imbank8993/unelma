@@ -33,13 +33,14 @@ function fixture() {
     return { db, storage, access: new StorageAccessService(db, {}, storage) };
 }
 const denied = e => e.getStatus?.() === 403;
-for (const scenario of ['not-enabled', 'future-end', 'no-end', 'active-recovery']) {
+// Ujian tanpa batas waktu (end_time NULL) dibuka per siswa; lihat answer-key-untimed-tkp.test.cjs.
+for (const scenario of ['not-enabled', 'future-end', 'missing-end', 'active-recovery']) {
     test(`answer key release blocks ${scenario}`, async () => {
         const { db } = fixture();
         const exam = db.tables.cbt_exams[0];
         exam.metadata.show_answer_keys = scenario !== 'not-enabled';
         if (scenario !== 'future-end') exam.end_time = '2026-09-20T00:00:00Z';
-        if (scenario === 'no-end') exam.end_time = null;
+        if (scenario === 'missing-end') exam.end_time = 'bukan-tanggal';
         if (scenario === 'active-recovery') db.tables.cbt_exam_attempts[0].metadata.proctor_recovery_until = '2026-09-20T01:00:00Z';
         await assert.rejects(assertAnswerKeysReleased(db, exam), denied);
     });

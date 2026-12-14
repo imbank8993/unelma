@@ -3,10 +3,30 @@ import type { DbService } from '../prisma/prisma-db-adapter';
 import { examDeadline } from './exam-deadline';
 import { hasThetaIrtScale } from '@acca-cbt/shared';
 
-/** Scores and answer keys have independent release policies. Fail closed on missing schedules. */
+/**
+ * Ujian "Berlaku Terus Tanpa Batas Waktu" menyimpan `end_time` NULL. Jadwalnya
+ * tidak pernah berakhir dan selalu ada peserta baru yang sedang mengerjakan,
+ * jadi menunggu jadwal selesai berarti pembahasan tidak pernah terbuka.
+ * `undefined` (kolom tidak ikut dipilih) sengaja tidak dianggap tanpa batas.
+ */
+export function isUntimedExam(exam: any): boolean {
+    return exam?.end_time === null;
+}
+
+/**
+ * Scores and answer keys have independent release policies. Fail closed on missing schedules.
+ *
+ * Semua pemanggil hanya memeriksa pengerjaan siswa yang SUDAH selesai. Untuk
+ * ujian tanpa batas waktu pembahasan dibuka per siswa begitu pengerjaannya
+ * selesai; untuk ujian terjadwal tetap menunggu jadwal dan seluruh sesi selesai.
+ */
 export async function assertAnswerKeysReleased(db: DbService, exam: any): Promise<void> {
     if (exam?.show_results !== true || exam?.metadata?.show_answer_keys !== true) {
         throw new ForbiddenException('Kunci jawaban dan pembahasan belum dibuka oleh guru.');
+    }
+    if (isUntimedExam(exam)) {
+        await assertScoringFinalized(db, exam);
+        return;
     }
     const [clock] = await db.raw<Array<{ now: Date }>>('SELECT clock_timestamp() AS now');
     const now = new Date(clock.now);

@@ -465,11 +465,16 @@ export const QuestionRenderer = React.memo<QuestionRendererProps>(({
                             seen.add(opt.id);
                             return (opt.option_text || opt.text || '').trim().length > 0;
                         });
+                        // PG berbobot (mis. TKP): tiap opsi bernilai, tidak ada yang "salah".
+                        // Sama seperti mesin penilaian, opsi berbobot tertinggi adalah kunci.
+                        const weighted = metadata?.option_scoring === 'weighted';
+                        const maxWeight = weighted ? Math.max(0, ...uniqueOptions.map(o => Number(o.weight) || 0)) : 0;
                         return uniqueOptions.map((opt, idx) => {
                         const isSelected = answer === opt.id;
-                        
+
                         const label = optionLabel(idx);
-                        const isCorrect = opt.is_correct || opt.isCorrect;
+                        const optWeight = Number(opt.weight) || 0;
+                        const isCorrect = weighted ? optWeight >= maxWeight : (opt.is_correct || opt.isCorrect);
 
                         let borderClass = 'border-slate-200 hover:border-slate-300 dark:border-slate-700/80 dark:hover:border-primary/60';
                         let bgClass = 'bg-white hover:bg-slate-50/60 dark:bg-[#1a233a] dark:hover:bg-[#222f4b]';
@@ -487,6 +492,12 @@ export const QuestionRenderer = React.memo<QuestionRendererProps>(({
                                 labelClass = 'bg-[#030C4D] text-white border-[#030C4D] dark:bg-primary dark:text-white dark:border-primary';
                                 textClass = 'text-slate-900 dark:text-white font-medium';
                                 checkClass = 'bg-[#030C4D] text-white';
+                            } else if (isSelected && weighted) {
+                                borderClass = 'border-amber-300 dark:border-amber-700';
+                                bgClass = 'bg-amber-50/70 dark:bg-amber-950/40';
+                                labelClass = 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/60 dark:text-amber-200 dark:border-amber-700 font-bold';
+                                textClass = 'text-amber-950 dark:text-amber-100 font-medium';
+                                checkClass = 'bg-amber-500 text-white';
                             } else if (isSelected) {
                                 borderClass = 'border-rose-300 dark:border-rose-700';
                                 bgClass = 'bg-rose-50/70 dark:bg-rose-950/40';
@@ -538,7 +549,15 @@ export const QuestionRenderer = React.memo<QuestionRendererProps>(({
                                         <Check size={12} strokeWidth={3} />
                                     </motion.div>
                                 )}
-                                {showFeedback && showFeedbackLabels && (
+                                {showFeedback && weighted && (
+                                    <div className={`shrink-0 self-center px-2 py-1 rounded text-[10px] font-bold border ${isCorrect ? 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800' : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-[#24324f] dark:text-slate-300 dark:border-slate-600'}`}>
+                                        {optWeight} poin
+                                    </div>
+                                )}
+                                {showFeedback && showFeedbackLabels && weighted && isSelected && (
+                                    <span className="shrink-0 self-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">Jawaban Siswa</span>
+                                )}
+                                {showFeedback && showFeedbackLabels && !weighted && (
                                     <div className="shrink-0 flex flex-col items-end gap-1">
                                         {isSelected && isCorrect && (
                                             <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-[#030C4D] text-white flex items-center gap-1">
@@ -557,7 +576,7 @@ export const QuestionRenderer = React.memo<QuestionRendererProps>(({
                                 )}
                                 {showFeedback && (isSelected || isCorrect) && (
                                     <div className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${checkClass}`}>
-                                        {isSelected && !isCorrect ? <X size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}
+                                        {isSelected && !isCorrect && !weighted ? <X size={12} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}
                                     </div>
                                 )}
                             </label>

@@ -85,6 +85,8 @@ export interface Question {
     explanation?: string;
     topic?: string;
     time_limit_seconds?: number;
+    /** PG berbobot (mis. TKP): skor = bobot opsi yang dipilih. */
+    option_scoring?: 'weighted';
     // Matching questions
     right_items?: string[];
     // Categorization

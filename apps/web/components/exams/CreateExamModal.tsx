@@ -1544,7 +1544,9 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                             <span>Buka pembahasan</span>
                         </label>
                         <p id="exam-answer-keys-hint" className="pl-6 text-[11px] leading-relaxed text-slate-500">
-                            Setelah semua sesi selesai dan nilai dibuka.
+                            {formData.isForever
+                                ? 'Muncul begitu siswa selesai mengerjakan (nilai harus dibuka).'
+                                : 'Setelah semua sesi selesai dan nilai dibuka.'}
                         </p>
                         {formData.scoringTypes.some((t) => t.startsWith('irt_')) && (
                             <p className="pl-6 text-[11px] text-slate-500">Nilai IRT dan pembahasan muncul setelah IRT seluruh peserta dihitung.</p>

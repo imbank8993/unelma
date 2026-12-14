@@ -134,6 +134,8 @@ export interface StudentResult {
 
 export interface StudentResultQuestion extends Omit<Question, 'bank_question_options'> {
     topic?: string | null;
+    /** Pembahasan guru; null bila soal tidak punya pembahasan. */
+    explanation?: { html: string | null; pdfUrl: string | null; videoUrl: string | null } | null;
     options: Question['bank_question_options'];
     bank_question_options?: Question['bank_question_options'];
 }

@@ -18,12 +18,12 @@ function fixture() {
                 bank_question_options: [{ id: 'correct', is_correct: true }] } }],
     });
 }
-for (const scenario of ['legacy-unset', 'disabled', 'future-end', 'no-end', 'active-session']) {
+for (const scenario of ['legacy-unset', 'disabled', 'future-end', 'untimed-disabled', 'active-session']) {
     test(`released score survives unavailable discussion: ${scenario}`, async () => {
         const db = fixture(), exam = db.tables.cbt_exam_attempts[0].exams;
-        if (scenario !== 'legacy-unset') exam.metadata.show_answer_keys = scenario !== 'disabled';
+        if (scenario !== 'legacy-unset') exam.metadata.show_answer_keys = !scenario.endsWith('disabled');
         if (scenario === 'future-end') exam.end_time = '2026-09-21T00:00:00Z';
-        if (scenario === 'no-end') exam.end_time = null;
+        if (scenario === 'untimed-disabled') exam.end_time = null;
         if (scenario === 'active-session') db.tables.cbt_exam_attempts.push({ id: 'other', exam_id: 'exam',
             user_id: 'other', status: 'in_progress', started_at: '2026-09-19T00:00:00Z',
             personal_end_time: '2026-09-21T00:00:00Z',
@@ -49,6 +49,16 @@ test('released discussion includes answers; provisional scores remain accessible
     assert.equal(result.answerKeysReleased, true);
     assert.equal(result.answers[0].question.options[0].is_correct, true);
     assert.equal(result.attempt.needs_manual_grading, true);
+});
+test('an untimed exam releases the discussion once this student has finished, even with others still working', async () => {
+    const db = fixture(), exam = db.tables.cbt_exam_attempts[0].exams;
+    exam.metadata.show_answer_keys = true;
+    exam.end_time = null;
+    db.tables.cbt_exam_attempts.push({ id: 'other', exam_id: 'exam', user_id: 'other', status: 'in_progress',
+        started_at: '2026-09-19T00:00:00Z', personal_end_time: '2026-09-21T00:00:00Z', metadata: {} });
+    const result = await new StudentsService(db).getAttemptDetails(user, 'attempt');
+    assert.equal(result.answerKeysReleased, true);
+    assert.equal(result.answers.length, 1);
 });
 test('hidden scores remain masked and unavailable through direct detail requests', async () => {
     const db = fixture(); db.tables.cbt_exam_attempts[0].exams.show_results = false;
