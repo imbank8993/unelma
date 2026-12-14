@@ -12,9 +12,12 @@ const { UnusedImagesService, questionImageName, referencedNamesSql, normalizeAge
 
 const root = path.resolve(__dirname, '../../..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
-const NOW = new Date('2026-11-10T00:00:00Z');
-const OLD = new Date('2026-08-01T00:00:00Z');
-const NEW = new Date('2026-11-05T00:00:00Z');
+// preview()/cleanup() memakai jam asli, jadi umur gambar harus relatif terhadap
+// hari ini. Tanggal tetap membuat "gambar baru" menjadi lama setelah 30 hari
+// dan tes ini gagal sendiri (terjadi 5 Desember 2026, menahan deploy).
+const DAY = 86_400_000;
+const OLD = new Date(Date.now() - 120 * DAY);
+const NEW = new Date(Date.now() - 5 * DAY);
 
 function harness({ objects, references, failTable = null }) {
     const queries = [];
