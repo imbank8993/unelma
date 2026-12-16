@@ -534,7 +534,8 @@ export class StudentsService {
             personal_end_time: row.personal_end_time,
             metadata: { dimension_scores: row.metadata?.dimension_scores || {} },
             exams: { id: row.exams.id, title: row.exams.title, show_results: true,
-                question_bank_id: row.exams.question_bank_id, scoring_type: row.exams.scoring_type },
+                question_bank_id: row.exams.question_bank_id, scoring_type: row.exams.scoring_type,
+                exam_type: row.exams.exam_type ?? null },
         };
         const bankId = row.exams?.question_bank_id;
         // Profil kepribadian adalah hasil, bukan kunci jawaban: skornya sudah

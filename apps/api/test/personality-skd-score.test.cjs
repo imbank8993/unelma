@@ -68,3 +68,15 @@ test('makeup sessions are refused once keys may already be visible', () => {
     assert.equal(answerKeysMayBeVisible({ ...base, end_time: '2026-09-20T00:00:00Z' }, now), true);
     assert.equal(answerKeysMayBeVisible({ ...base, metadata: {} }, now), false);
 });
+
+test('results page receives the personality summary and shows TKP as one total', () => {
+    const fs = require('node:fs');
+    const root = path.resolve(__dirname, '../../web');
+    const client = fs.readFileSync(path.join(root, 'lib/api/students.ts'), 'utf8');
+    assert.match(client, /personalitySummary: res\.personalitySummary/);
+    const page = fs.readFileSync(path.join(root, 'app/dashboard/siswa/results/[attemptId]/page.tsx'), 'utf8');
+    assert.match(page, /totalOnlyPersonality = attempt\.exams\?\.exam_type === 'skd_cpns'/);
+    assert.match(page, /hasDimensionScores && !totalOnlyPersonality && <PersonalityProfile/);
+    const service = fs.readFileSync(path.resolve(__dirname, '../src/students/students.service.ts'), 'utf8');
+    assert.match(service, /exam_type: row\.exams\.exam_type \?\? null/);
+});

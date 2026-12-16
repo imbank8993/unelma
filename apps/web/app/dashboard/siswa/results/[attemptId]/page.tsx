@@ -297,6 +297,8 @@ export default function StudentResultDetailsPage() {
     const displayedScore = attempt.display_score !== undefined ? attempt.display_score : selectedStudentScore(attempt, attempt.exams);
     const scoreLabel = attempt.score_label || STUDENT_SCORE_LABELS[studentScoreType(attempt.exams)];
     const onlyPersonality = Boolean(details.personalitySummary?.personalityQuestions && details.personalitySummary.academicQuestions === 0);
+    // TKP (SKD CPNS) dinilai sebagai satu total poin, bukan profil per dimensi.
+    const totalOnlyPersonality = attempt.exams?.exam_type === 'skd_cpns' || Boolean(attempt.pass_result);
     const gradingPending = !onlyPersonality && displayedScore == null;
     const totalScore = Number(displayedScore || 0);
 
@@ -328,9 +330,9 @@ export default function StudentResultDetailsPage() {
 
             <section aria-label="Ringkasan nilai" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {onlyPersonality ? <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 sm:p-5">
-                    <p className="text-sm font-medium text-indigo-700">Total skor kepribadian</p>
+                    <p className="text-sm font-medium text-indigo-700">{totalOnlyPersonality ? 'Total skor' : 'Total skor kepribadian'}</p>
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-indigo-700 tabular-nums">{details.personalitySummary?.totalScore == null ? '—' : details.personalitySummary.totalScore.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</p>
-                    <p className="mt-2 text-xs text-indigo-600">{details.personalitySummary?.totalScore == null ? 'Skor dimensi belum tersedia' : `Total poin dari ${details.personalitySummary.dimensionCount} dimensi`}</p>
+                    <p className="mt-2 text-xs text-indigo-600">{details.personalitySummary?.totalScore == null ? 'Skor dimensi belum tersedia' : totalOnlyPersonality ? 'Jumlah poin semua soal' : `Total poin dari ${details.personalitySummary.dimensionCount} dimensi`}</p>
                 </div> : (hasPengetahuan || details.answerKeysReleased === false || !hasKepribadian) && <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
                     <p className="text-sm font-medium text-blue-700">{attempt.needs_manual_grading ? 'Nilai sementara' : 'Nilai akhir'}</p>
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-blue-700 tabular-nums">{gradingPending ? '—' : totalScore.toFixed(2)}</p>
@@ -342,11 +344,11 @@ export default function StudentResultDetailsPage() {
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold text-slate-900 tabular-nums">{onlyPersonality ? details.personalitySummary?.personalityQuestions : hasPengetahuan ? correctCount : '—'}{!onlyPersonality && hasPengetahuan && <span className="ml-1 text-base font-normal text-slate-400">/ {totalPengetahuanCount}</span>}</p>
                     <p className="mt-2 text-xs text-slate-500">{onlyPersonality ? 'Jumlah soal dalam ujian' : hasPengetahuan ? `${pendingCount ? `${pendingCount} menunggu koreksi` : 'Soal pengetahuan'}` : 'Belum tersedia'}</p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                {!(onlyPersonality && totalOnlyPersonality) && <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                     <p className="text-sm font-medium text-slate-500">{onlyPersonality ? 'Dimensi dinilai' : 'Akurasi'}</p>
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold text-slate-900 tabular-nums">{onlyPersonality ? details.personalitySummary?.dimensionCount : accuracy == null ? '—' : `${accuracy}%`}</p>
                     <p className="mt-2 text-xs text-slate-500">{onlyPersonality ? 'Profil tanpa benar atau salah' : hasPengetahuan ? 'Dari soal yang sudah dinilai' : 'Belum tersedia'}</p>
-                </div>
+                </div>}
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                     <p className="text-sm font-medium text-slate-500">Durasi pengerjaan</p>
                     <p className="mt-3 text-2xl sm:text-3xl font-semibold text-slate-900 tabular-nums">{durationLabel}</p>
@@ -396,7 +398,7 @@ export default function StudentResultDetailsPage() {
                     </div>
                     <p className="mt-4 text-xs text-slate-500">Akurasi = benar ÷ (benar + salah + kosong). Jawaban menunggu koreksi belum dihitung.</p>
                 </section>}
-                {hasDimensionScores && <PersonalityProfile scores={dimensionScores}
+                {hasDimensionScores && !totalOnlyPersonality && <PersonalityProfile scores={dimensionScores}
                     dimensions={details.dimensions} interpretations={details.interpretations} totalScore={details.personalitySummary?.totalScore} />}
             </div>}
 
