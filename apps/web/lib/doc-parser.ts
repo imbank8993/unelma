@@ -1089,3 +1089,53 @@ export async function parseDocxToStimuliOrInstructions(file: File, kind?: 'stimu
         return [];
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEMPLATE PEMBAHASAN
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface ParsedExplanation {
+    /** Nomor soal di bank (1 = soal pertama). Satu baris boleh untuk beberapa nomor, mis. "3-5". */
+    numbers: number[];
+    html: string;
+    videoUrl: string;
+    pdfUrl: string;
+}
+
+/** Ambil tautan dari sel: href hyperlink bila ada, selain itu teks selnya. */
+function cellUrl(html: string | undefined): string {
+    if (!html) return '';
+    const href = html.match(/href\s*=\s*"([^"]+)"/i)?.[1] || html.match(/href\s*=\s*'([^']+)'/i)?.[1];
+    return decodeEntities(href || stripHtml(html)).trim();
+}
+
+/**
+ * Baca template pembahasan: tabel berkolom "No" dan "Pembahasan", dengan
+ * kolom "Video" dan "PDF" opsional. Format isi pembahasan (gambar, tabel,
+ * rumus) dipertahankan seperti kolom soal pada template soal.
+ */
+export async function parseDocxToExplanations(file: File): Promise<ParsedExplanation[]> {
+    const { tables, tableHeaders } = await extractTablesFromDocx(file);
+    const result: ParsedExplanation[] = [];
+    tables.forEach((rows, index) => {
+        const headers = tableHeaders[index].map(header => header.toUpperCase());
+        if (!/^(NO\.?|NOMOR(\s+SOAL)?)$/.test(headers[0] || '')) return;
+        const htmlCol = headers.findIndex(header => header.includes('PEMBAHASAN'));
+        if (htmlCol < 0) return;
+        const videoCol = headers.findIndex(header => header.includes('VIDEO'));
+        const pdfCol = headers.findIndex(header => header.includes('PDF'));
+        for (const row of rows.slice(1)) {
+            const numbers = parseQuestionReferences(row.cells[0] || '').map(Number);
+            if (numbers.length === 0) continue;
+            const html = row.cells[htmlCol] || '';
+            const item = {
+                numbers,
+                html: hasQuestionContent(html) ? html : '',
+                videoUrl: videoCol >= 0 ? cellUrl(row.cells[videoCol]) : '',
+                pdfUrl: pdfCol >= 0 ? cellUrl(row.cells[pdfCol]) : '',
+            };
+            if (item.html || item.videoUrl || item.pdfUrl) result.push(item);
+        }
+    });
+    return result;
+}

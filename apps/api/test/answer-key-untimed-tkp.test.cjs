@@ -47,7 +47,10 @@ test('the written explanation reaches the student result, from the bank or the f
     assert.deepEqual(explanationOf({ metadata: { pembahasan: '<p>Salinan</p>' } }),
         { html: '<p>Salinan</p>', pdfUrl: null, videoUrl: null });
     assert.equal(explanationOf({ metadata: { pembahasan: '  ' } }), null);
-    assert.match(web('app/dashboard/siswa/results/[attemptId]/page.tsx'), /<QuestionExplanation explanation=\{question\.explanation\} \/>/);
+    const page = web('app/dashboard/siswa/results/[attemptId]/page.tsx');
+    // Pembahasan dibuka lewat tombol per soal ke modal, bukan menempel di bawah soal.
+    assert.match(page, /onOpenExplanation=\{openExplanation\(answer\)\}/);
+    assert.match(page, /<QuestionExplanation key=\{answer\.id\} explanation=\{answer\.question\.explanation\} \/>/);
 });
 
 test('weighted (TKP) options show their points and a lower-weight choice is not marked wrong', () => {

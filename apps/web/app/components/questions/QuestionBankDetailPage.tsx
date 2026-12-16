@@ -43,6 +43,7 @@ CloudOff,
 FileSearch,
 FileText,
 Languages,
+Lightbulb,
 Loader2,
 Plus,
 Printer,
@@ -67,6 +68,7 @@ const StimulusManager = dynamic(() => import('@/app/components/questions/Stimulu
 const InstructionManager = dynamic(() => import('@/app/components/questions/InstructionManager'), { ssr: false });
 const QuestionEditorModal = dynamic(() => import('@/app/components/questions/QuestionEditorModal'), { ssr: false });
 const BulkImportModal = dynamic(() => import('@/app/components/questions/BulkImportModal'), { ssr: false });
+const ExplanationImportModal = dynamic(() => import('@/app/components/questions/ExplanationImportModal'), { ssr: false });
 const PreviewModal = dynamic(() => import('@/app/components/questions/PreviewModal'), { ssr: false });
 
 type QuestionBankRole = 'admin' | 'guru' | 'proktor';
@@ -128,6 +130,7 @@ export default function QuestionBankDetailPage({ role }: QuestionBankDetailPageP
     const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean, type: 'single' | 'bulk', id?: string } | null>(null);
 
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [isExplanationImportOpen, setIsExplanationImportOpen] = useState(false);
     const [isExportOpen, setIsExportOpen] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
     const exportDropdownRef = useRef<HTMLDivElement>(null);
@@ -733,6 +736,10 @@ export default function QuestionBankDetailPage({ role }: QuestionBankDetailPageP
                                 className="question-bank-import" aria-label="Import soal" title="Import soal">
                                 <Upload size={18} /><span className="question-bank-import__label">Import</span>
                             </button>
+                            <button type="button" onClick={() => setIsExplanationImportOpen(true)}
+                                className="question-bank-import" aria-label="Impor pembahasan" title="Impor pembahasan per soal">
+                                <Lightbulb size={18} /><span className="question-bank-import__label">Pembahasan</span>
+                            </button>
                             <Button type="button" variant="primary" size="sm" className="question-bank-add"
                                 onClick={() => handleOpenEditor()} leftIcon={<Plus size={16} />}>Tambah Soal</Button>
                         </>}
@@ -818,6 +825,11 @@ export default function QuestionBankDetailPage({ role }: QuestionBankDetailPageP
                                                         {hasInstruction && (
                                                             <button type="button" onClick={() => handleOpenView(q)} className="text-[10px] bg-indigo-50 hover:bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full flex items-center gap-1 transition-colors">
                                                                 <BookOpen size={11} /> Petunjuk
+                                                            </button>
+                                                        )}
+                                                        {(q.explanation_html || q.explanation_video_url || q.explanation_pdf_url) && (
+                                                            <button type="button" onClick={() => canManage ? handleOpenEditor(q) : handleOpenView(q)} title="Soal ini memiliki pembahasan" className="text-[10px] bg-amber-50 hover:bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full flex items-center gap-1 transition-colors">
+                                                                <Lightbulb size={11} /> Pembahasan
                                                             </button>
                                                         )}
                                                         {hasKisi && (
@@ -1199,6 +1211,14 @@ export default function QuestionBankDetailPage({ role }: QuestionBankDetailPageP
                 onClose={() => setIsImportModalOpen(false)}
                 bankId={bankId}
                 onImportComplete={loadData}
+            />
+
+            <ExplanationImportModal
+                isOpen={canManage && isExplanationImportOpen}
+                onClose={() => setIsExplanationImportOpen(false)}
+                bankId={bankId}
+                questions={questions}
+                onImported={loadData}
             />
 
 

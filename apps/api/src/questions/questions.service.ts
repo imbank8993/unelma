@@ -18,6 +18,17 @@ import type { SaveQuestionDto } from './dto/questions.dto';
  * Klien lain (atau editor lama) tidak boleh menyimpan soal yang tidak mungkin
  * dinilai, misalnya pilihan ganda tanpa kunci benar.
  */
+/** Tautan pembahasan hanya http/https; kosong berarti tidak diisi. */
+function explanationUrl(value: string | undefined, label: string): string | null {
+    const trimmed = value?.trim();
+    if (!trimmed) return null;
+    try {
+        const url = new URL(trimmed);
+        if (url.protocol === 'http:' || url.protocol === 'https:') return url.toString();
+    } catch { /* ditolak di bawah */ }
+    throw new BadRequestException(`Tautan ${label} pembahasan harus diawali http:// atau https://.`);
+}
+
 /** Label Benar-Salah hanya disimpan untuk soal Benar-Salah dan dalam bentuk yang sudah dibersihkan. */
 function withTrueFalseLabels(type: string, metadata: Record<string, any> | undefined): Record<string, any> {
     const next = { ...(metadata || {}) };
@@ -664,6 +675,77 @@ export class QuestionsService {
     }
 
     /** Daftar bank soal diurutkan menurut perubahan terakhir. */
+    /** Pembahasan bukan bagian penilaian, jadi cukup hak tulis bank soal. */
+    async assertCanWriteExplanations(user: AuthUser, bankId: string): Promise<void> {
+        await this.authz.assertBankAccess(user, bankId);
+    }
+
+    /**
+     * Isi pembahasan banyak soal sekaligus dari template pembahasan.
+     *
+     * Hanya kolom pembahasan yang ditulis: kunci, opsi, dan urutan tidak
+     * tersentuh, sehingga impor tetap diizinkan setelah bank dipakai ujian.
+     * Tanpa `overwrite`, pembahasan yang sudah ada dibiarkan.
+     */
+    async importExplanations(
+        user: AuthUser,
+        bankId: string,
+        items: Array<{ questionId: string; html?: string; videoUrl?: string; pdfUrl?: string }>,
+        overwrite: boolean,
+    ) {
+        await this.assertCanWriteExplanations(user, bankId);
+        const byId = new Map<string, { html: string | null; videoUrl: string | null; pdfUrl: string | null }>();
+        for (const item of items) {
+            if (byId.has(item.questionId)) {
+                throw new BadRequestException('Satu soal hanya boleh menerima satu pembahasan per impor.');
+            }
+            const videoUrl = explanationUrl(item.videoUrl, 'video');
+            const pdfUrl = explanationUrl(item.pdfUrl, 'PDF');
+            const html = item.html?.trim() ? item.html : null;
+            if (!html && !videoUrl && !pdfUrl) continue;
+            byId.set(item.questionId, { html, videoUrl, pdfUrl });
+        }
+        if (byId.size === 0) throw new BadRequestException('Tidak ada pembahasan yang berisi.');
+
+        return this.db.transaction(async db => {
+            const ids = [...byId.keys()].sort();
+            for (const id of ids) {
+                await db.raw('SELECT id FROM public.cbt_bank_questions WHERE id = $1::uuid AND bank_id = $2::uuid FOR UPDATE', id, bankId);
+            }
+            const { data, error } = await db.from('cbt_bank_questions')
+                .select('id, metadata, revision, explanation_html, explanation_video_url, explanation_pdf_url')
+                .eq('bank_id', bankId).in('id', ids);
+            if (error) throw new BadRequestException(`Gagal membaca soal: ${error.message}`);
+            const rows = new Map(((data as any[]) || [])
+                .filter(row => !row.metadata?._deleted)
+                .map(row => [row.id as string, row]));
+
+            let updated = 0;
+            let skipped = 0;
+            const missing = ids.filter(id => !rows.has(id));
+            for (const id of ids) {
+                const row = rows.get(id);
+                if (!row) continue;
+                const next = byId.get(id)!;
+                const patch: Record<string, unknown> = {};
+                const fill = (column: string, value: string | null) => {
+                    if (value && (overwrite || !row[column])) patch[column] = value;
+                };
+                fill('explanation_html', next.html);
+                fill('explanation_video_url', next.videoUrl);
+                fill('explanation_pdf_url', next.pdfUrl);
+                if (Object.keys(patch).length === 0) { skipped++; continue; }
+                const { error: updateError } = await db.from('cbt_bank_questions')
+                    .update({ ...patch, revision: (Number(row.revision) || 1) + 1 })
+                    .eq('id', id).eq('bank_id', bankId);
+                if (updateError) throw new BadRequestException(`Gagal menyimpan pembahasan: ${updateError.message}`);
+                updated++;
+            }
+            if (updated) await this.touchBank(bankId, db);
+            return { updated, skipped, missing };
+        });
+    }
+
     private async touchBank(bankId: string, db: DbSession = this.db): Promise<void> {
         const { error } = await db
             .from('cbt_question_banks')

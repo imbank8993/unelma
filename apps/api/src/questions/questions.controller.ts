@@ -30,6 +30,7 @@ import {
     CreateLabelDto,
     CreateTitledContentDto,
     DimensionDto,
+    ImportExplanationsDto,
     ImportRowsDto,
     InterpretationDto,
     MoveBanksDto,
@@ -252,6 +253,33 @@ export class QuestionsController {
         @Body() dto: SetTrueFalseLabelsDto,
     ) {
         return this.questions.setTrueFalseLabels(user, bankId, dto.questionIds, dto.labels ?? null);
+    }
+
+    @Get(':bankId/explanation-permission')
+    @ApiOperation({
+        summary: 'Periksa izin menulis pembahasan bank soal',
+        description: 'Dipanggil route handler Next.js sebelum merender persamaan pembahasan ke R2.',
+    })
+    async explanationPermission(
+        @CurrentUser() user: AuthUser,
+        @Param('bankId', ParseUUIDPipe) bankId: string,
+    ) {
+        await this.questions.assertCanWriteExplanations(user, bankId);
+        return { allowed: true };
+    }
+
+    @Post(':bankId/explanations')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary: 'Impor pembahasan per soal',
+        description: 'Hanya kolom pembahasan yang diubah; tetap boleh setelah bank dipakai ujian.',
+    })
+    importExplanations(
+        @CurrentUser() user: AuthUser,
+        @Param('bankId', ParseUUIDPipe) bankId: string,
+        @Body() dto: ImportExplanationsDto,
+    ) {
+        return this.questions.importExplanations(user, bankId, dto.items, dto.overwrite === true);
     }
 
     @Put(':bankId/questions/order')

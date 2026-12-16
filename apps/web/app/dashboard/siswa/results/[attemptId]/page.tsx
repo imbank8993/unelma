@@ -7,6 +7,8 @@ import { PassResultDetail } from '@/components/exams/PassResultBadge';
 import { QuestionRenderer } from '@/app/components/questions/QuestionRenderer';
 import { LatexRenderer } from '@/app/components/questions/LatexRenderer';
 import { safeExternalUrl } from '@/lib/safe-url';
+import { CustomVideoPlayer } from '@/app/components/questions/CustomVideoPlayer';
+import { Modal, ModalBody, ModalFooter } from '@/app/components/ui/modal';
 import { QuestionSearchBar } from '@/app/components/QuestionSearchBar';
 import { matchesQuestionSearch } from '@/lib/question-search';
 import { getAttemptDetailsResult,type StudentAttemptAnswer,type StudentAttemptDetails,type StudentResultQuestion } from '@/lib/api/students';
@@ -14,7 +16,7 @@ import { formatSchoolDateTime } from '@/lib/school-time';
 import { getSessionUser } from '@/lib/session';
 import { useSchoolTimeZone } from '@/lib/useSchoolTimeZone';
 import { AnimatePresence,motion } from 'framer-motion';
-import { BarChart3,BookOpen,Brain,Clock,Info,Lightbulb,Loader2 } from 'lucide-react';
+import { BarChart3,BookOpen,Brain,ChevronLeft,ChevronRight,Clock,FileText,Info,Lightbulb,Loader2 } from 'lucide-react';
 import { useParams,useRouter } from 'next/navigation';
 import { useCallback,useEffect,useState } from 'react';
 
@@ -33,9 +35,10 @@ function hasResultQuestion(
     return answer.question !== null;
 }
 
-function StudentAnswerAnalysis({ answer, index }: {
+function StudentAnswerAnalysis({ answer, index, onOpenExplanation }: {
     answer: StudentAttemptAnswer & { question: StudentResultQuestion };
     index: number;
+    onOpenExplanation?: () => void;
 }) {
     const question = answer.question;
     const isEssay = ['essay', 'esay', 'uraian'].includes(question.type.toLowerCase());
@@ -47,7 +50,13 @@ function StudentAnswerAnalysis({ answer, index }: {
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-200 text-xs text-slate-500">
                 <span className="font-semibold">Soal {index + 1} · Bobot {question.score_default ?? 1} poin</span>
                 {unanswered && <span className="text-slate-500">Belum dijawab</span>}
-                <span>Nilai: <span className="font-bold text-slate-700">{manualPending ? 'Menunggu koreksi' : answer.score ?? '—'}</span></span>
+                <span className="inline-flex items-center gap-3">
+                    <span>Nilai: <span className="font-bold text-slate-700">{manualPending ? 'Menunggu koreksi' : answer.score ?? '—'}</span></span>
+                    {onOpenExplanation && <button type="button" onClick={onOpenExplanation}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        <Lightbulb size={13} aria-hidden="true" /> Pembahasan
+                    </button>}
+                </span>
             </div>
             {question.topic && <p className="mb-3 text-xs font-medium text-blue-700">Materi: {question.topic}</p>}
             <div className="bg-white p-3 sm:p-3.5 rounded-lg border border-slate-200 shadow-sm text-sm">
@@ -59,10 +68,17 @@ function StudentAnswerAnalysis({ answer, index }: {
                     showFeedbackLabels={false}
                 />
             </div>
-            <QuestionExplanation explanation={question.explanation} />
         </div>
     );
 }
+
+/** Soal punya pembahasan (teks, video, atau PDF) yang boleh ditampilkan. */
+function hasExplanation(question: StudentResultQuestion) {
+    const explanation = question.explanation;
+    return Boolean(explanation && (explanation.html || safeExternalUrl(explanation.videoUrl) || safeExternalUrl(explanation.pdfUrl)));
+}
+
+const isYouTube = (url: string) => /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(url);
 
 /** Teks, video, dan PDF pembahasan yang ditulis guru untuk satu soal. */
 function QuestionExplanation({ explanation }: { explanation?: StudentResultQuestion['explanation'] }) {
@@ -76,13 +92,58 @@ function QuestionExplanation({ explanation }: { explanation?: StudentResultQuest
                 <Lightbulb size={14} aria-hidden="true" /> Pembahasan
             </p>
             {explanation.html && <LatexRenderer text={explanation.html} />}
+            {videoUrl && isYouTube(videoUrl) && <div className="mt-3"><CustomVideoPlayer url={videoUrl} /></div>}
             {(videoUrl || pdfUrl) && (
                 <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
-                    {videoUrl && <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300">Tonton video pembahasan</a>}
-                    {pdfUrl && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300">Buka PDF pembahasan</a>}
+                    {videoUrl && <a href={videoUrl} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline dark:text-blue-300">{isYouTube(videoUrl) ? 'Buka video di tab baru' : 'Tonton video pembahasan'}</a>}
+                    {pdfUrl && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-700 underline dark:text-blue-300"><FileText size={13} aria-hidden="true" />Buka PDF pembahasan</a>}
                 </div>
             )}
         </div>
+    );
+}
+
+type ResultItem = { answer: StudentAttemptAnswer & { question: StudentResultQuestion }; index: number };
+
+/** Modal pembahasan satu soal: soal + jawaban + pembahasan, dengan navigasi antarsoal. */
+function ExplanationModal({ items, position, onMove, onClose }: {
+    items: ResultItem[];
+    position: number;
+    onMove: (position: number) => void;
+    onClose: () => void;
+}) {
+    const current = items[position];
+    if (!current) return null;
+    const { answer, index } = current;
+    return (
+        <Modal open onClose={onClose} size="xl" icon={<Lightbulb size={18} />}
+            title={`Pembahasan Soal ${index + 1}`}
+            subtitle={`${position + 1} dari ${items.length} soal berpembahasan${answer.question.topic ? ` · ${answer.question.topic}` : ''}`}>
+            <ModalBody>
+                <div className="student-answer-analysis space-y-3">
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm sm:p-3.5">
+                        <QuestionRenderer
+                            question={{ ...answer.question, bank_question_options: answer.question.options }}
+                            answer={answer.essayAnswer ?? answer.selectedOptionId}
+                            onAnswerChange={() => {}}
+                            showFeedback={true}
+                            showFeedbackLabels={false}
+                        />
+                    </div>
+                    <QuestionExplanation key={answer.id} explanation={answer.question.explanation} />
+                </div>
+            </ModalBody>
+            <ModalFooter>
+                <button type="button" onClick={() => onMove(position - 1)} disabled={position === 0}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40">
+                    <ChevronLeft size={16} aria-hidden="true" /> Sebelumnya
+                </button>
+                <button type="button" onClick={() => onMove(position + 1)} disabled={position >= items.length - 1}
+                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
+                    Berikutnya <ChevronRight size={16} aria-hidden="true" />
+                </button>
+            </ModalFooter>
+        </Modal>
     );
 }
 
@@ -200,6 +261,7 @@ export default function StudentResultDetailsPage() {
     const [questionSearch, setQuestionSearch] = useState('');
     const [section, setSection] = useState<'ringkasan' | 'materi' | 'pembahasan'>('ringkasan');
     const [answerFilter, setAnswerFilter] = useState<AnswerFilter>('semua');
+    const [explanationAnswerId, setExplanationAnswerId] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -279,6 +341,12 @@ export default function StudentResultDetailsPage() {
         (answerFilter === 'semua' || (answerFilter === 'kosong' ? isUnanswered(answer) :
             !isUnanswered(answer) && answer.isCorrect === (answerFilter === 'benar'))));
     const visibleKepribadian = searchedAnswers.filter(({ answer }) => PERSONALITY_TYPES.includes(answer.question.type));
+    // Navigasi modal mengikuti daftar yang sedang terlihat (tab, pencarian, filter).
+    const explainable = (activeTab === 'kepribadian' ? visibleKepribadian : visiblePengetahuan)
+        .filter(({ answer }) => hasExplanation(answer.question));
+    const explanationPosition = explainable.findIndex(({ answer }) => answer.id === explanationAnswerId);
+    const openExplanation = (answer: StudentAttemptAnswer & { question: StudentResultQuestion }) =>
+        hasExplanation(answer.question) ? () => setExplanationAnswerId(answer.id) : undefined;
 
     const correctCount = pengetahuanAnswers.filter((answer) => answer.isCorrect).length;
     const totalPengetahuanCount = pengetahuanAnswers.length;
@@ -449,7 +517,7 @@ export default function StudentResultDetailsPage() {
                             </div>
                         ) : (
                             visiblePengetahuan.map(({ answer, index }) => (
-                                <StudentAnswerAnalysis key={answer.id} answer={answer} index={index} />
+                                <StudentAnswerAnalysis key={answer.id} answer={answer} index={index} onOpenExplanation={openExplanation(answer)} />
                             ))
                         )}
                     </motion.div>
@@ -471,7 +539,7 @@ export default function StudentResultDetailsPage() {
                                 <p className="text-xs font-black uppercase tracking-widest text-slate-400 px-1">Detail Jawaban Kepribadian</p>
                                 {visibleKepribadian.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Tidak ada soal yang cocok dengan pencarian.</p>}
                                 {visibleKepribadian.map(({ answer, index }) => (
-                                    <StudentAnswerAnalysis key={answer.id} answer={answer} index={index} />
+                                    <StudentAnswerAnalysis key={answer.id} answer={answer} index={index} onOpenExplanation={openExplanation(answer)} />
                                 ))}
                             </div>
                         )}
@@ -487,6 +555,9 @@ export default function StudentResultDetailsPage() {
             </AnimatePresence>
             )}
             </div>}
+            {explanationPosition >= 0 && <ExplanationModal items={explainable} position={explanationPosition}
+                onMove={position => setExplanationAnswerId(explainable[position]?.answer.id ?? null)}
+                onClose={() => setExplanationAnswerId(null)} />}
         </ResultImagePreview>
     );
 }

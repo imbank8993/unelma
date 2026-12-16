@@ -83,3 +83,37 @@ export async function bulkImportQuestions(
 
     return res;
 }
+
+export interface ExplanationImportItem {
+    questionId: string;
+    html?: string;
+    videoUrl?: string;
+    pdfUrl?: string;
+}
+
+export interface ExplanationImportResult {
+    updated: number;
+    skipped: number;
+    missing: string[];
+}
+
+/** Impor pembahasan per soal. Gambar dari Word diunggah dulu, seperti impor soal. */
+export async function importQuestionExplanations(
+    bankId: string,
+    items: ExplanationImportItem[],
+    overwrite: boolean,
+    options: { onImageProgress?: (progress: InlineImageProgress) => void } = {},
+): Promise<{ success: true; result: ExplanationImportResult } | { success: false; error: string }> {
+    let payload: ExplanationImportItem[];
+    try {
+        payload = await replaceInlineImages(items, { upload: uploadQuestionImage, onProgress: options.onImageProgress });
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : 'Gagal mengunggah gambar pembahasan.' };
+    }
+    const res = await apiSend<ExplanationImportResult>(
+        `/api/question-banks/${encodeURIComponent(bankId)}/explanations`,
+        { items: payload, overwrite },
+    );
+    if (!res.success) return { success: false, error: res.error };
+    return { success: true, result: { updated: res.updated, skipped: res.skipped, missing: res.missing || [] } };
+}

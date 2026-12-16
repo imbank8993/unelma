@@ -436,3 +436,44 @@ export class ImportRowsDto {
     @Type(() => ImportRowDto)
     rows!: ImportRowDto[];
 }
+
+// ── Impor pembahasan ─────────────────────────────────────────────────────────
+
+export class ExplanationImportItemDto {
+    @ApiProperty({ description: 'Id soal di bank yang dituju.' })
+    @IsUUID('4', { message: 'questionId tidak valid' })
+    questionId!: string;
+
+    @ApiPropertyOptional({ description: 'Teks pembahasan (HTML).' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(2_000_000, { message: 'Teks pembahasan terlalu panjang.' })
+    html?: string;
+
+    @ApiPropertyOptional({ description: 'Tautan video pembahasan (http/https).' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(2000)
+    videoUrl?: string;
+
+    @ApiPropertyOptional({ description: 'Tautan PDF pembahasan (http/https).' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(2000)
+    pdfUrl?: string;
+}
+
+export class ImportExplanationsDto {
+    @ApiProperty({ type: [ExplanationImportItemDto] })
+    @IsArray()
+    @ArrayNotEmpty({ message: 'Tidak ada pembahasan untuk diimpor.' })
+    @ArrayMaxSize(1000, { message: 'Maksimal 1000 pembahasan sekaligus.' })
+    @ValidateNested({ each: true })
+    @Type(() => ExplanationImportItemDto)
+    items!: ExplanationImportItemDto[];
+
+    @ApiPropertyOptional({ description: 'Timpa pembahasan yang sudah ada.', default: false })
+    @IsOptional()
+    @IsBoolean()
+    overwrite?: boolean;
+}
