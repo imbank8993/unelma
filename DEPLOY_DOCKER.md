@@ -15,7 +15,14 @@ Arsitektur multi-layanan dirancang agar berdampingan dengan proyek `acca-new` ta
 | **cbt-web** | Next.js Standalone | 3018 | **3018** | **Publik via Nginx aaPanel (Reverse Proxy)** |
 | **cbt-api** | NestJS 10 | 3009 | *Tidak diekspos* | Internal Docker network (`cbt-network`) |
 | **cbt-scoring**| FastAPI / Python | 8000 | *Tidak diekspos* | Internal Docker network (`cbt-network`) |
-| **PostgreSQL** | PostgreSQL 16 | 5432 | 5432 (Host) | Diakses lewat `host.docker.internal:5432` |
+| **PostgreSQL** | PostgreSQL 17 (aaPanel) | 5432 | 5432 (Host) | Diakses lewat `host.docker.internal:5432` |
+
+> **PostgreSQL aaPanel** (`/www/server/pgsql/data`) bawaannya hanya mendengarkan `127.0.0.1`,
+> sehingga kontainer gagal dengan `Can't reach database server at host.docker.internal:5432`.
+> Set `listen_addresses = '*'` di `postgresql.conf`, tambahkan
+> `host all all 172.16.0.0/12 md5` di `pg_hba.conf`, izinkan subnet yang sama di UFW
+> (`ufw allow from 172.16.0.0/12 to any port 5432 proto tcp`), lalu **restart** PostgreSQL.
+> Jangan buka port 5432 untuk umum.
 
 ---
 
