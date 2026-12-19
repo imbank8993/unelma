@@ -39,6 +39,7 @@ ToggleLeft,
 X
 } from 'lucide-react';
 import React,{ Dispatch,SetStateAction,useEffect,useState } from 'react';
+import { ExplanationDocumentField } from './ExplanationDocumentField';
 import { LatexRenderer } from './LatexRenderer';
 import { MathToolbar } from './MathToolbar';
 import { TipTapEditor } from './TipTapEditor';
@@ -1240,7 +1241,7 @@ export default function QuestionEditorModal({
                                     </div>
                                     <div>
                                         <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Pembahasan Soal</span>
-                                        <span className="text-[11px] text-slate-400 block font-normal">Video link, file PDF, dan teks pembahasan HTML per nomor soal</span>
+                                        <span className="text-[11px] text-slate-400 block font-normal">Video link, file PDF, teks pembahasan, dan file HTML per nomor soal</span>
                                     </div>
                                 </div>
                             </div>
@@ -1286,6 +1287,19 @@ export default function QuestionEditorModal({
                                             if (res.success && res.url) return res.url;
                                             throw new Error('Gagal unggah gambar pembahasan');
                                         }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                        File HTML Pembahasan
+                                    </label>
+                                    <ExplanationDocumentField
+                                        key={editingQuestion?.id || 'baru'}
+                                        bankId={bankId}
+                                        questionId={editingQuestion?.id}
+                                        initialName={editingQuestion?.has_explanation_document ? (editingQuestion.explanation_document_name || 'pembahasan.html') : null}
+                                        onChanged={onSaveSuccess}
                                     />
                                 </div>
                             </div>

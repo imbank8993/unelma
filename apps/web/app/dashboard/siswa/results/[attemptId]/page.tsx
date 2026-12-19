@@ -8,10 +8,11 @@ import { QuestionRenderer } from '@/app/components/questions/QuestionRenderer';
 import { LatexRenderer } from '@/app/components/questions/LatexRenderer';
 import { safeExternalUrl } from '@/lib/safe-url';
 import { CustomVideoPlayer } from '@/app/components/questions/CustomVideoPlayer';
+import { ExplanationDocumentFrame } from '@/app/components/questions/ExplanationDocumentFrame';
 import { Modal, ModalBody, ModalFooter } from '@/app/components/ui/modal';
 import { QuestionSearchBar } from '@/app/components/QuestionSearchBar';
 import { matchesQuestionSearch } from '@/lib/question-search';
-import { getAttemptDetailsResult,type StudentAttemptAnswer,type StudentAttemptDetails,type StudentResultQuestion } from '@/lib/api/students';
+import { getAttemptDetailsResult,getAttemptExplanationDocument,type StudentAttemptAnswer,type StudentAttemptDetails,type StudentResultQuestion } from '@/lib/api/students';
 import { formatSchoolDateTime } from '@/lib/school-time';
 import { getSessionUser } from '@/lib/session';
 import { useSchoolTimeZone } from '@/lib/useSchoolTimeZone';
@@ -75,7 +76,7 @@ function StudentAnswerAnalysis({ answer, index, onOpenExplanation }: {
 /** Soal punya pembahasan (teks, video, atau PDF) yang boleh ditampilkan. */
 function hasExplanation(question: StudentResultQuestion) {
     const explanation = question.explanation;
-    return Boolean(explanation && (explanation.html || safeExternalUrl(explanation.videoUrl) || safeExternalUrl(explanation.pdfUrl)));
+    return Boolean(explanation && (explanation.html || explanation.documentName || safeExternalUrl(explanation.videoUrl) || safeExternalUrl(explanation.pdfUrl)));
 }
 
 const isYouTube = (url: string) => /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(url);
@@ -106,7 +107,8 @@ function QuestionExplanation({ explanation }: { explanation?: StudentResultQuest
 type ResultItem = { answer: StudentAttemptAnswer & { question: StudentResultQuestion }; index: number };
 
 /** Modal pembahasan satu soal: soal + jawaban + pembahasan, dengan navigasi antarsoal. */
-function ExplanationModal({ items, position, onMove, onClose }: {
+function ExplanationModal({ attemptId, items, position, onMove, onClose }: {
+    attemptId: string;
     items: ResultItem[];
     position: number;
     onMove: (position: number) => void;
@@ -131,6 +133,9 @@ function ExplanationModal({ items, position, onMove, onClose }: {
                         />
                     </div>
                     <QuestionExplanation key={answer.id} explanation={answer.question.explanation} />
+                    {answer.question.explanation?.documentName && <ExplanationDocumentFrame key={`${answer.id}:document`}
+                        title={answer.question.explanation.documentName}
+                        load={() => getAttemptExplanationDocument(attemptId, answer.question.id)} />}
                 </div>
             </ModalBody>
             <ModalFooter>
@@ -555,7 +560,7 @@ export default function StudentResultDetailsPage() {
             </AnimatePresence>
             )}
             </div>}
-            {explanationPosition >= 0 && <ExplanationModal items={explainable} position={explanationPosition}
+            {explanationPosition >= 0 && <ExplanationModal attemptId={attemptId} items={explainable} position={explanationPosition}
                 onMove={position => setExplanationAnswerId(explainable[position]?.answer.id ?? null)}
                 onClose={() => setExplanationAnswerId(null)} />}
         </ResultImagePreview>

@@ -135,7 +135,11 @@ export interface StudentResult {
 export interface StudentResultQuestion extends Omit<Question, 'bank_question_options'> {
     topic?: string | null;
     /** Pembahasan guru; null bila soal tidak punya pembahasan. */
-    explanation?: { html: string | null; pdfUrl: string | null; videoUrl: string | null } | null;
+    explanation?: {
+        html: string | null; pdfUrl: string | null; videoUrl: string | null;
+        /** Nama file HTML pembahasan bila ada; isinya lewat getAttemptExplanationDocument. */
+        documentName?: string;
+    } | null;
     options: Question['bank_question_options'];
     bank_question_options?: Question['bank_question_options'];
 }
@@ -213,6 +217,14 @@ export async function getAttemptDetailsResult(attemptId: string) {
 export async function getAttemptDetailsAction(attemptId: string) {
     const res = await getAttemptDetailsResult(attemptId);
     return res.success ? res.details : null;
+}
+
+/** Isi file HTML pembahasan satu soal pada hasil ujian. */
+export function getAttemptExplanationDocument(attemptId: string, questionId: string) {
+    return apiGet<{ html: string; name: string }>(
+        `/api/students/attempts/${encodeURIComponent(attemptId)}/explanations/${encodeURIComponent(questionId)}/document`,
+        { timeoutMs: 30_000 },
+    );
 }
 
 // ── Mengerjakan ──────────────────────────────────────────────────────────────

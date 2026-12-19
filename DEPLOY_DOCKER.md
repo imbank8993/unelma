@@ -454,3 +454,18 @@ Sekarang:
 - Pencabutan berlaku paling lambat satu TTL cache identitas (`AUTH_CONTEXT_CACHE_TTL_MS`, bawaan 30 detik) pada setiap proses API.
 
 **Transisi:** token CBT lama tanpa klaim `sessionVersion` tetap diterima selama umur aslinya (12 jam sejak diterbitkan), agar rilis ini tidak mengeluarkan siswa yang sedang ujian. Setelah itu klaim wajib ada. Tidak ada migrasi database.
+
+## File HTML pembahasan per soal (19 Desember 2026)
+
+Guru dapat memasang satu file `.html` (mis. video pembelajaran HTML interaktif) sebagai pembahasan tiap soal: **Bank Soal → Pembahasan → tab File HTML per soal**, atau di editor soal bagian **File HTML Pembahasan**. File langsung tersimpan, maksimal 5 MB, dan tidak mengubah teks/video/PDF pembahasan maupun revisi soal.
+
+- Isi file disimpan di kolom `cbt_bank_questions.explanation_document_html` (penyimpanan berkas tetap menolak `.html`).
+- Siswa melihatnya di modal pembahasan hasil ujian, di iframe sandbox tanpa origin aplikasi dengan CSP bahan ajar HTML: skrip penulis berjalan, tetapi CDN/tautan luar diblokir. Gambar, font, dan audio harus di dalam file (data URI/SVG).
+- Isi file diambil per soal saat dibuka, dengan aturan rilis pembahasan yang sama dengan rincian jawaban.
+- Bila Nginx membatasi `client_max_body_size` di bawah 8 MB, file besar ditolak dengan 413.
+
+Migrasi (wajib sebelum memakai fitur ini, aman dijalankan ulang):
+
+```bash
+psql "$DATABASE_URL_HOST" -f database/migrations/20261219_01_question_explanation_document.sql
+```

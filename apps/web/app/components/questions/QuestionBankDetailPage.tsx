@@ -827,7 +827,7 @@ export default function QuestionBankDetailPage({ role }: QuestionBankDetailPageP
                                                                 <BookOpen size={11} /> Petunjuk
                                                             </button>
                                                         )}
-                                                        {(q.explanation_html || q.explanation_video_url || q.explanation_pdf_url) && (
+                                                        {(q.explanation_html || q.explanation_video_url || q.explanation_pdf_url || q.has_explanation_document) && (
                                                             <button type="button" onClick={() => canManage ? handleOpenEditor(q) : handleOpenView(q)} title="Soal ini memiliki pembahasan" className="text-[10px] bg-amber-50 hover:bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full flex items-center gap-1 transition-colors">
                                                                 <Lightbulb size={11} /> Pembahasan
                                                             </button>

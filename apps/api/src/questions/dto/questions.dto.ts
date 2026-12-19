@@ -477,3 +477,20 @@ export class ImportExplanationsDto {
     @IsBoolean()
     overwrite?: boolean;
 }
+
+/** Batas satu file HTML pembahasan (karakter), di bawah batas body API 10 MB. */
+export const EXPLANATION_DOCUMENT_MAX_LENGTH = 5_000_000;
+
+export class ExplanationDocumentDto {
+    @ApiPropertyOptional({ description: 'Isi file HTML pembahasan. Kosong/null menghapus file.', nullable: true })
+    @IsOptional()
+    @IsString()
+    @MaxLength(EXPLANATION_DOCUMENT_MAX_LENGTH, { message: 'File HTML pembahasan terlalu besar (maksimal 5 MB).' })
+    html?: string | null;
+
+    @ApiPropertyOptional({ description: 'Nama file asli, untuk ditampilkan ke guru.', nullable: true })
+    @IsOptional()
+    @IsString()
+    @MaxLength(255)
+    name?: string | null;
+}

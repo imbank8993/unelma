@@ -186,6 +186,9 @@ export interface QuestionRecord {
     explanation_video_url?: string | null;
     explanation_pdf_url?: string | null;
     explanation_html?: string | null;
+    /** Ada file HTML pembahasan (isinya diambil terpisah lewat getExplanationDocument). */
+    has_explanation_document?: boolean;
+    explanation_document_name?: string | null;
     stimulus?: BankTextItem | null;
     instruction?: BankTextItem | null;
     /** Relasi dimensi seperti dikirim API (`dimension:cbt_question_dimensions`). */
@@ -576,4 +579,32 @@ export function importStimuliFromXlsAction(bankId: string, rows: ImportRow[]) {
 
 export function importInstructionsFromXlsAction(bankId: string, rows: ImportRow[]) {
     return importRows(bankId, 'instructions', rows);
+}
+
+// ── File HTML pembahasan per soal ────────────────────────────────────────────
+
+/** Batas ukuran satu file HTML pembahasan (sama dengan batas API). */
+export const EXPLANATION_DOCUMENT_MAX_BYTES = 5_000_000;
+
+const explanationDocumentPath = (bankId: string, questionId: string) =>
+    `/api/question-banks/${encodeURIComponent(bankId)}/questions/${encodeURIComponent(questionId)}/explanation-document`;
+
+export function getExplanationDocument(bankId: string, questionId: string) {
+    return apiGet<{ html: string | null; name: string | null }>(explanationDocumentPath(bankId, questionId), { timeoutMs: 30_000 });
+}
+
+/** Pasang/ganti file HTML pembahasan; `html: null` menghapusnya. Langsung tersimpan. */
+export function setExplanationDocument(bankId: string, questionId: string, html: string | null, name: string | null) {
+    return apiSend<{ questionId: string; name: string | null; hasDocument: boolean }>(
+        explanationDocumentPath(bankId, questionId), { html, name }, 'PUT', { timeoutMs: 60_000 },
+    );
+}
+
+/** Baca file .html pilihan guru dan periksa jenis serta ukurannya. */
+export async function readExplanationHtmlFile(file: File): Promise<{ html: string; name: string } | { error: string }> {
+    if (!/\.html?$/i.test(file.name)) return { error: 'Pilih file berekstensi .html.' };
+    if (file.size > EXPLANATION_DOCUMENT_MAX_BYTES) return { error: 'File HTML terlalu besar (maksimal 5 MB). Kompres gambar/audio di dalamnya.' };
+    const html = await file.text();
+    if (!html.trim() || !/<[a-z!][^>]*>/i.test(html)) return { error: 'Isi file bukan dokumen HTML.' };
+    return { html, name: file.name };
 }

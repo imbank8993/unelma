@@ -30,6 +30,7 @@ import {
     CreateLabelDto,
     CreateTitledContentDto,
     DimensionDto,
+    ExplanationDocumentDto,
     ImportExplanationsDto,
     ImportRowsDto,
     InterpretationDto,
@@ -280,6 +281,30 @@ export class QuestionsController {
         @Body() dto: ImportExplanationsDto,
     ) {
         return this.questions.importExplanations(user, bankId, dto.items, dto.overwrite === true);
+    }
+
+    @Get(':bankId/questions/:questionId/explanation-document')
+    @ApiOperation({ summary: 'Ambil file HTML pembahasan satu soal' })
+    getExplanationDocument(
+        @CurrentUser() user: AuthUser,
+        @Param('bankId', ParseUUIDPipe) bankId: string,
+        @Param('questionId', ParseUUIDPipe) questionId: string,
+    ) {
+        return this.questions.getExplanationDocument(user, bankId, questionId);
+    }
+
+    @Put(':bankId/questions/:questionId/explanation-document')
+    @ApiOperation({
+        summary: 'Pasang, ganti, atau hapus file HTML pembahasan satu soal',
+        description: 'Hanya kolom file pembahasan yang diubah; tetap boleh setelah bank dipakai ujian.',
+    })
+    setExplanationDocument(
+        @CurrentUser() user: AuthUser,
+        @Param('bankId', ParseUUIDPipe) bankId: string,
+        @Param('questionId', ParseUUIDPipe) questionId: string,
+        @Body() dto: ExplanationDocumentDto,
+    ) {
+        return this.questions.setExplanationDocument(user, bankId, questionId, dto.html ?? null, dto.name ?? null);
     }
 
     @Put(':bankId/questions/order')

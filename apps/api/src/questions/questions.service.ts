@@ -115,8 +115,11 @@ export class QuestionsService {
 
         return ((data as any[]) || [])
             .filter(question => !question.metadata?._deleted)
-            .map((question) => ({
+            .map(({ explanation_document_html: documentHtml, ...question }) => ({
                 ...question,
+                // File HTML pembahasan bisa berukuran MB; daftar bank cukup tahu
+                // ada/tidaknya. Isinya diambil per soal saat dibuka.
+                has_explanation_document: typeof documentHtml === 'string' && documentHtml.trim() !== '',
                 bank_question_options: dedupeOptions(question.bank_question_options || []),
             }))
             .sort(compareQuestions);
@@ -743,6 +746,48 @@ export class QuestionsService {
             }
             if (updated) await this.touchBank(bankId, db);
             return { updated, skipped, missing };
+        });
+    }
+
+    /** Isi file HTML pembahasan satu soal, untuk pratinjau guru. */
+    async getExplanationDocument(user: AuthUser, bankId: string, questionId: string) {
+        await this.authz.assertBankAccess(user, bankId, 'read');
+        const { data, error } = await this.db.from('cbt_bank_questions')
+            .select('id, metadata, explanation_document_html, explanation_document_name')
+            .eq('id', questionId).eq('bank_id', bankId).maybeSingle();
+        if (error) throw new BadRequestException(`Gagal membaca pembahasan: ${error.message}`);
+        const row = data as any;
+        if (!row || row.metadata?._deleted) throw new NotFoundException('Soal tidak ditemukan di bank soal ini.');
+        return { html: row.explanation_document_html || null, name: row.explanation_document_name || null };
+    }
+
+    /**
+     * Pasang/ganti/hapus file HTML pembahasan satu soal.
+     *
+     * Seperti impor pembahasan, hanya kolom file pembahasan yang ditulis
+     * sehingga tetap boleh setelah bank dipakai ujian. Revisi soal sengaja
+     * tidak dinaikkan: pembahasan tidak ikut salinan soal ujian, dan editor
+     * soal yang sedang terbuka tidak boleh mendadak dianggap konflik.
+     */
+    async setExplanationDocument(user: AuthUser, bankId: string, questionId: string, html: string | null, name: string | null) {
+        await this.assertCanWriteExplanations(user, bankId);
+        const content = html?.trim() ? html : null;
+        if (content && !/<[a-z!][^>]*>/i.test(content)) {
+            throw new BadRequestException('Isi file bukan dokumen HTML.');
+        }
+        const fileName = content ? (name?.trim().replace(/[\\/]/g, '_').slice(0, 255) || 'pembahasan.html') : null;
+        return this.db.transaction(async db => {
+            await db.raw('SELECT id FROM public.cbt_bank_questions WHERE id = $1::uuid AND bank_id = $2::uuid FOR UPDATE', questionId, bankId);
+            const { data, error } = await db.from('cbt_bank_questions')
+                .select('id, metadata').eq('id', questionId).eq('bank_id', bankId).maybeSingle();
+            if (error) throw new BadRequestException(`Gagal membaca soal: ${error.message}`);
+            if (!data || (data as any).metadata?._deleted) throw new NotFoundException('Soal tidak ditemukan di bank soal ini.');
+            const { error: updateError } = await db.from('cbt_bank_questions')
+                .update({ explanation_document_html: content, explanation_document_name: fileName })
+                .eq('id', questionId).eq('bank_id', bankId);
+            if (updateError) throw new BadRequestException(`Gagal menyimpan file pembahasan: ${updateError.message}`);
+            await this.touchBank(bankId, db);
+            return { questionId, name: fileName, hasDocument: Boolean(content) };
         });
     }
 

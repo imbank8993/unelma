@@ -118,6 +118,16 @@ export class StudentsController {
         return this.students.getAttemptDetails(user, attemptId);
     }
 
+    @Get('attempts/:attemptId/explanations/:questionId/document')
+    @ApiOperation({ summary: 'File HTML pembahasan satu soal, bila pembahasan sudah dibuka' })
+    getExplanationDocument(
+        @CurrentUser() user: AuthUser,
+        @Param('attemptId', ParseUUIDPipe) attemptId: string,
+        @Param('questionId', ParseUUIDPipe) questionId: string,
+    ) {
+        return this.students.getExplanationDocument(user, attemptId, questionId);
+    }
+
     // ── Mengerjakan ──────────────────────────────────────────────────────────
 
     @Get('exams/:examId')

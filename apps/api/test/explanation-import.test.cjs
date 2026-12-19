@@ -88,3 +88,83 @@ test('EXPL-04: route Next merender rumus setelah izin, modal bank soal dan templ
     assert.match(modal, /questions\[number - 1\]/, 'nomor template = nomor di daftar bank soal');
     assert.match(modal, /template_pembahasan\.docx/);
 });
+
+// ── File HTML pembahasan per soal ────────────────────────────────────────────
+const { explanationOf } = require('../src/students/students.service.ts');
+
+
+
+function setupDocument() {
+    const db = fixtureDb({
+        cbt_question_banks: [{ id: 'bank' }],
+        cbt_bank_questions: [
+            { id: Q1, bank_id: 'bank', revision: 3, metadata: {}, explanation_html: '<p>teks</p>' },
+            { id: GONE, bank_id: 'bank', revision: 1, metadata: { _deleted: true } },
+            { id: OTHER, bank_id: 'other', revision: 1, metadata: {} },
+        ],
+    });
+    const calls = [];
+    const auth = { assertBankAccess: async (user, bankId, access) => { calls.push([bankId, access]); return 'school'; } };
+    return { db, calls, service: new QuestionsService(db, auth, {}) };
+}
+const PAGE = '<!doctype html><html><body><h1>Pembahasan</h1><script>1</script></body></html>';
+
+test('EXPLDOC-01: file HTML terpasang per soal tanpa menyentuh kolom lain atau revisi', async () => {
+    const { db, calls, service } = setupDocument();
+    const result = await service.setExplanationDocument({ id: 'guru' }, 'bank', Q1, PAGE, 'soal/1.html');
+    assert.deepEqual(result, { questionId: Q1, name: 'soal_1.html', hasDocument: true });
+    assert.deepEqual(calls[0], ['bank', undefined], 'butuh hak tulis bank');
+    assert.equal(row(db, Q1).explanation_document_html, PAGE);
+    assert.equal(row(db, Q1).explanation_html, '<p>teks</p>', 'teks pembahasan tetap');
+    assert.equal(row(db, Q1).revision, 3, 'revisi tidak naik agar editor yang terbuka tidak konflik');
+    for (const write of db.writes.filter(w => w.table === 'cbt_bank_questions')) {
+        assert.deepEqual(Object.keys(write.payload).sort(), ['explanation_document_html', 'explanation_document_name']);
+    }
+
+    const doc = await service.getExplanationDocument({ id: 'guru' }, 'bank', Q1);
+    assert.deepEqual(doc, { html: PAGE, name: 'soal_1.html' });
+    assert.deepEqual(calls.at(-1), ['bank', 'read']);
+
+    await service.setExplanationDocument({ id: 'guru' }, 'bank', Q1, null, null);
+    assert.equal(row(db, Q1).explanation_document_html, null);
+    assert.equal(row(db, Q1).explanation_document_name, null);
+});
+
+test('EXPLDOC-02: bukan HTML, soal terhapus, atau soal bank lain ditolak', async () => {
+    const { service } = setupDocument();
+    await assert.rejects(service.setExplanationDocument({ id: 'guru' }, 'bank', Q1, 'teks biasa', 'a.html'), /bukan dokumen HTML/);
+    await assert.rejects(service.setExplanationDocument({ id: 'guru' }, 'bank', GONE, PAGE, 'a.html'), /tidak ditemukan/);
+    await assert.rejects(service.setExplanationDocument({ id: 'guru' }, 'bank', OTHER, PAGE, 'a.html'), /tidak ditemukan/);
+});
+
+test('EXPLDOC-03: daftar bank hanya membawa tanda ada file, bukan isinya', async () => {
+    const { db, service } = setupDocument();
+    row(db, Q1).explanation_document_html = PAGE;
+    row(db, Q1).explanation_document_name = 'a.html';
+    const [question] = await service.listByBank({ id: 'guru' }, 'bank');
+    assert.equal(question.has_explanation_document, true);
+    assert.equal(question.explanation_document_name, 'a.html');
+    assert.equal('explanation_document_html' in question, false);
+});
+
+test('EXPLDOC-04: hasil siswa menandai file HTML; isinya diambil per soal dengan aturan rilis pembahasan', () => {
+    assert.deepEqual(explanationOf({}, { html: null, pdfUrl: null, videoUrl: null, documentName: 'a.html' }),
+        { html: null, pdfUrl: null, videoUrl: null, documentName: 'a.html' });
+    assert.equal(explanationOf({}, { html: null, pdfUrl: null, videoUrl: null, documentName: null }), null);
+
+    const service = read('apps/api/src/students/students.service.ts');
+    const method = service.slice(service.indexOf('async getExplanationDocument('));
+    assert.ok(method.indexOf('readReviewableAttempt') < method.indexOf('assertAnswerKeysReleased'));
+    assert.ok(method.indexOf('assertAnswerKeysReleased') < method.indexOf('explanation_document_html'),
+        'isi file hanya dibaca setelah pembahasan dirilis');
+    assert.match(method, /readExamQuestionVersion/, 'soal harus bagian dari ujian ini');
+
+    const frame = read('apps/web/app/components/questions/ExplanationDocumentFrame.tsx');
+    assert.match(frame, /sandbox="allow-scripts"/);
+    assert.doesNotMatch(frame, /allow-same-origin/);
+    assert.match(frame, /learningPreviewDocument\(html, true\)/, 'CSP bahan ajar HTML dipakai ulang');
+    const page = read('apps/web/app/dashboard/siswa/results/[attemptId]/page.tsx');
+    assert.match(page, /getAttemptExplanationDocument\(attemptId, answer\.question\.id\)/);
+    const modal = read('apps/web/app/components/questions/ExplanationImportModal.tsx');
+    assert.match(modal, /<HtmlFilesPanel/);
+});

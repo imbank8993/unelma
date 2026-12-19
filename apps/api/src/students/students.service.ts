@@ -26,17 +26,20 @@ import { personalityResultSummary } from '../common/personality-result';
 /** Status attempt yang berarti siswa sudah selesai mengerjakan. */
 const FINISHED_STATUSES = ['submitted', 'auto_submitted'];
 
-/** Pembahasan satu soal: teks dari bank (atau salinan soal), plus lampiran PDF/video. */
+/** Pembahasan satu soal: teks dari bank (atau salinan soal), plus lampiran PDF/video/file HTML. */
 export function explanationOf(
     question: { metadata?: unknown },
-    bank?: { html: string | null; pdfUrl: string | null; videoUrl: string | null },
-): { html: string | null; pdfUrl: string | null; videoUrl: string | null } | null {
+    bank?: { html: string | null; pdfUrl: string | null; videoUrl: string | null; documentName?: string | null },
+): { html: string | null; pdfUrl: string | null; videoUrl: string | null; documentName?: string } | null {
     const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : null;
     const metadata = (question.metadata && typeof question.metadata === 'object' ? question.metadata : {}) as Record<string, unknown>;
     const html = text(bank?.html) ?? text(metadata.pembahasan) ?? text(metadata.explanation);
     const pdfUrl = text(bank?.pdfUrl);
     const videoUrl = text(bank?.videoUrl);
-    return html || pdfUrl || videoUrl ? { html, pdfUrl, videoUrl } : null;
+    // Isi file HTML tidak ikut di sini (bisa berukuran MB); siswa memintanya per soal.
+    const documentName = text(bank?.documentName);
+    if (!html && !pdfUrl && !videoUrl && !documentName) return null;
+    return documentName ? { html, pdfUrl, videoUrl, documentName } : { html, pdfUrl, videoUrl };
 }
 
 /**
@@ -490,13 +493,8 @@ export class StudentsService {
         return merged;
     }
 
-    /**
-     * Rincian hasil satu pengerjaan, termasuk kunci jawaban.
-     *
-     * Nilai mengikuti show_results; rincian jawaban mengikuti izin pembahasan
-     * yang terpisah. Pembahasan tertutup tidak boleh menghalangi ringkasan nilai.
-     */
-    async getAttemptDetails(user: AuthUser, attemptId: string) {
+    /** Pengerjaan milik siswa ini yang sudah selesai dan hasilnya dibuka. */
+    private async readReviewableAttempt(user: AuthUser, attemptId: string): Promise<any> {
         const { data: attempt, error: attemptError } = await this.db
             .from('cbt_exam_attempts')
             .select(
@@ -520,6 +518,17 @@ export class StudentsService {
         if (row.exams?.show_results !== true) {
             throw new ForbiddenException('Hasil ujian ini belum dibuka oleh guru.');
         }
+        return row;
+    }
+
+    /**
+     * Rincian hasil satu pengerjaan, termasuk kunci jawaban.
+     *
+     * Nilai mengikuti show_results; rincian jawaban mengikuti izin pembahasan
+     * yang terpisah. Pembahasan tertutup tidak boleh menghalangi ringkasan nilai.
+     */
+    async getAttemptDetails(user: AuthUser, attemptId: string) {
+        const row = await this.readReviewableAttempt(user, attemptId);
 
         const passResult = publicPassResult((await examPassStatuses(this.db, row.exams, [row])).get(row.id));
         // Classification and aggregate scores are results, independent of discussion release.
@@ -605,16 +614,50 @@ export class StudentsService {
      * `metadata.pembahasan` dari salinannya. Gagal baca = tanpa lampiran, bukan error.
      */
     private async loadExplanations(questionIds: string[]) {
-        const rows = new Map<string, { html: string | null; pdfUrl: string | null; videoUrl: string | null }>();
+        const rows = new Map<string, { html: string | null; pdfUrl: string | null; videoUrl: string | null; documentName: string | null }>();
         if (!questionIds.length) return rows;
-        const { data, error } = await this.db.from('cbt_bank_questions')
-            .select('id, explanation_html, explanation_pdf_url, explanation_video_url').in('id', questionIds);
-        if (error) return rows;
-        for (const row of (data as any[]) || []) {
+        let data: any[];
+        try {
+            // Hanya ada/tidaknya file HTML yang dibaca, bukan isinya.
+            data = await this.db.raw<any[]>(
+                `SELECT id, explanation_html, explanation_pdf_url, explanation_video_url,
+                        CASE WHEN COALESCE(btrim(explanation_document_html), '') <> ''
+                             THEN COALESCE(NULLIF(btrim(explanation_document_name), ''), 'pembahasan.html') END AS document_name
+                   FROM public.cbt_bank_questions WHERE id = ANY($1::uuid[])`,
+                questionIds,
+            );
+        } catch {
+            // Mis. migrasi file pembahasan belum dijalankan: tetap tampilkan teks/PDF/video.
+            const { data: fallback, error } = await this.db.from('cbt_bank_questions')
+                .select('id, explanation_html, explanation_pdf_url, explanation_video_url').in('id', questionIds);
+            if (error) return rows;
+            data = (fallback as any[]) || [];
+        }
+        for (const row of data || []) {
             rows.set(row.id, { html: row.explanation_html || null, pdfUrl: row.explanation_pdf_url || null,
-                videoUrl: row.explanation_video_url || null });
+                videoUrl: row.explanation_video_url || null, documentName: row.document_name || null });
         }
         return rows;
+    }
+
+    /**
+     * File HTML pembahasan satu soal untuk siswa. Aturan aksesnya sama dengan
+     * rincian jawaban: pengerjaan milik sendiri, selesai, hasil dibuka, dan
+     * pembahasan sudah dirilis; soalnya harus bagian dari versi ujian ini.
+     */
+    async getExplanationDocument(user: AuthUser, attemptId: string, questionId: string) {
+        const row = await this.readReviewableAttempt(user, attemptId);
+        await assertAnswerKeysReleased(this.db, row.exams);
+        const questions = await readExamQuestionVersion(this.db, row.exams.id);
+        if (!questions.some((question: any) => question.id === questionId)) {
+            throw new NotFoundException('Soal tidak termasuk dalam ujian ini.');
+        }
+        const { data, error } = await this.db.from('cbt_bank_questions')
+            .select('id, explanation_document_html, explanation_document_name').eq('id', questionId).maybeSingle();
+        if (error) throw new InternalServerErrorException('Pembahasan belum dapat dimuat. Silakan coba lagi.');
+        const html = (data as any)?.explanation_document_html;
+        if (typeof html !== 'string' || !html.trim()) throw new NotFoundException('Soal ini tidak memiliki file pembahasan.');
+        return { html, name: (data as any).explanation_document_name || 'pembahasan.html' };
     }
 
     /**
