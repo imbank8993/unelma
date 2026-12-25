@@ -13,10 +13,11 @@ import {
     readExamQuestionVersion,
 } from '../common/exam-question-snapshots';
 import { advisoryTransactionLock, sharedAdvisoryTransactionLock } from '../common/transaction-lock';
-import { isEssayType } from '../common/answer-storage';
+import { essayAwaitsGrade, isEssayType } from '../common/answer-storage';
 import { isScoreExcluded } from '../common/score-exclusion';
 import { DbService } from '../prisma/prisma-db-adapter';
 import { ScoringClient } from '../scoring/scoring.client';
+import { accumulatedScoreMetadata } from '../common/accumulated-score';
 import { buildIrtCalibration, type IrtCalibration, type IrtItemParameterInput } from '../common/irt-calibration';
 
 /** Status attempt yang dianggap selesai dan ikut dihitung. */
@@ -41,7 +42,7 @@ function manualGradeSummary(questions: Array<{ id: string; type: string; metadat
         const answer = answers.get(question.id);
         if (typeof answer?.score === 'number' && Number.isFinite(answer.score) &&
             typeof answer.is_correct === 'boolean') score += answer.score;
-        else pending = true;
+        else if (essayAwaitsGrade(answer)) pending = true;
     }
     return { score, pending };
 }
@@ -161,6 +162,7 @@ export class GradingService {
                     metadata: { ...(row.metadata || {}), dimension_scores: item.dimension_scores || {} },
                 }).eq('attempt_id', attemptId).eq('question_id', question.id);
                 if (writeError) throw new InternalServerErrorException('Nilai jawaban belum tersimpan.');
+                latest.set(question.id, { ...row, score: item.score, is_correct: item.is_correct });
             }
             // A teacher may have graded essays while the scoring request was running.
             const manual = manualGradeSummary(questions, latest);
@@ -171,7 +173,8 @@ export class GradingService {
                 total_score: finalScore100, needs_manual_grading: hasEssay,
                 metadata: { ...(current.metadata || {}), base_score: finalScore100,
                     dimension_scores: result.dimension_scores || {}, relative_scoring_pending: examResult.data.exam_type === 'quiz', grading_retry_error: null,
-                    grading_retry_next_at: null, grading_recovered_at: new Date().toISOString() },
+                    grading_retry_next_at: null, grading_recovered_at: new Date().toISOString(),
+                    ...accumulatedScoreMetadata(questions, latest.values()) },
             }).eq('id', attemptId);
             if (totalError) throw new InternalServerErrorException('Total nilai belum tersimpan.');
             return { finalScore100, hasEssay, examId,

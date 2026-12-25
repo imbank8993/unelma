@@ -1,4 +1,4 @@
-import type { ExamPassResult } from '../exam-type-catalog';
+import type { CpnsResult, ExamPassResult } from '../exam-type-catalog';
 import type { TopicAnalysis } from '@acca-cbt/shared';
 import { withExamSubmissionLock } from '../exam-submission-lock';
 import { getDeviceId } from '../device-id';
@@ -114,7 +114,9 @@ export interface StudentResultExam {
 
 export interface StudentResult {
     display_score?: number | null;
-    score_type?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
+    score_type?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl' | 'accumulation';
+    /** Skor maksimum; hanya untuk metode Akumulasi Skor. */
+    score_max?: number | null;
     score_label?: string;
     id: string;
     total_score: number | null;
@@ -130,6 +132,8 @@ export interface StudentResult {
     exams?: StudentResultExam | null;
     /** Jenis ujian kustom: skor mentah & status Lulus/Tidak Lulus (hanya bila hasil dibuka). */
     pass_result?: ExamPassResult | null;
+    /** Ujian CPNS: skor akumulasi dan status passing grade; menggantikan `pass_result`. */
+    cpns_result?: CpnsResult | null;
 }
 
 export interface StudentResultQuestion extends Omit<Question, 'bank_question_options'> {
@@ -150,6 +154,8 @@ export interface StudentAttemptAnswer {
     selectedOptionId?: string | null;
     essayAnswer?: string | Record<string, unknown> | null;
     isCorrect?: boolean | null;
+    /** Soal TKP: dinilai per poin, tanpa benar/salah. */
+    pointsOnly?: boolean;
     score?: number | null;
     metadata?: { dimension_scores?: Record<string, number>; [key: string]: unknown } | null;
     question: StudentResultQuestion | null;
@@ -162,8 +168,11 @@ export interface StudentAttemptDetails {
     answerKeysMessage?: string | null;
     attempt: {
         pass_result?: ExamPassResult | null;
+        cpns_result?: CpnsResult | null;
         display_score?: number | null;
-        score_type?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
+        score_type?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl' | 'accumulation';
+        /** Skor maksimum; hanya untuk metode Akumulasi Skor. */
+        score_max?: number | null;
         score_label?: string;
         id: string;
         total_score?: number | null;

@@ -3,6 +3,7 @@ import { alertDialog, confirmDialog } from '@/lib/confirm-dialog';
 import { QuestionRenderer } from '@/app/components/questions/QuestionRenderer';
 import type { Question } from '@/app/types';
 import { AttemptGradingDetails,getAttemptDetailsForGrading,parseEssaySubmission,submitEssayGrades } from '@/lib/api/teachers';
+import { essayGradesToSubmit,initialEssayGrades,parseEssayGrade,type EssayGrades } from '@/lib/essay-grades';
 import { formatStudentName } from '@/lib/monitoring-health';
 import { attachmentLabel,safeExternalUrl } from '@/lib/safe-url';
 import { useMemoryState } from '@/lib/useMemoryState';
@@ -19,7 +20,7 @@ export default function GradeEssayPage() {
     const [loading, setLoading] = useMemoryState('guru_grading__attemptId__loading', true);
     const [submitting, setSubmitting] = useState(false);
     const [details, setDetails] = useState<AttemptGradingDetails | null>(null);
-    const [grades, setGrades] = useState<Record<string, number>>({});
+    const [grades, setGrades] = useState<EssayGrades>({});
 
     useEffect(() => {
         async function load() {
@@ -27,11 +28,7 @@ export default function GradeEssayPage() {
             const data = await getAttemptDetailsForGrading(attemptId);
             if (data) {
                 setDetails(data);
-                const initialGrades: Record<string, number> = {};
-                data.essayAnswers.forEach((a) => {
-                    initialGrades[a.id] = a.score || 0;
-                });
-                setGrades(initialGrades);
+                setGrades(initialEssayGrades(data.essayAnswers));
             }
             setLoading(false);
         }
@@ -41,19 +38,24 @@ export default function GradeEssayPage() {
     const handleGradeChange = (answerId: string, val: string) => {
         setGrades(prev => ({
             ...prev,
-            [answerId]: parseFloat(val) || 0
+            [answerId]: parseEssayGrade(val)
         }));
     };
 
     const handleSave = async () => {
+        const toSubmit = essayGradesToSubmit(grades, details?.essayAnswers || []);
+        if (toSubmit.error !== undefined) {
+            await alertDialog({ title: 'Nilai Belum Lengkap', text: toSubmit.error, variant: 'danger' });
+            return;
+        }
         if (!await confirmDialog({
             title: 'Simpan Nilai Uraian?',
-            text: 'Simpan nilai uraian? Total nilai akhir akan dihitung kembali dan status ujian akan berubah menjadi Selesai.',
+            text: 'Simpan nilai uraian? Total nilai akhir akan dihitung kembali dan ujian selesai setelah semua uraian dinilai.',
             variant: 'info',
             confirmText: 'Ya, Simpan Nilai',
         })) return;
         setSubmitting(true);
-        const res = await submitEssayGrades(attemptId, grades);
+        const res = await submitEssayGrades(attemptId, toSubmit.grades);
         if (res.success) {
             await alertDialog({ title: 'Berhasil', text: 'Berhasil menyimpan nilai!', variant: 'success' });
             router.push('/dashboard/guru/grading');
@@ -257,11 +259,8 @@ export default function GradeEssayPage() {
                                             min="0"
                                             max={maxScore}
                                             step="0.5"
-                                            value={isNaN(grades[answer.id]) ? '' : grades[answer.id]}
-                                            onChange={(e) => {
-                                                const val = parseFloat(e.target.value);
-                                                handleGradeChange(answer.id, isNaN(val) ? '0' : val.toString());
-                                            }}
+                                            value={grades[answer.id] ?? ''}
+                                            onChange={(e) => handleGradeChange(answer.id, e.target.value)}
                                             className="w-full md:w-40 bg-white border-2 border-slate-100 rounded-2xl px-8 py-5 text-3xl font-black text-primary text-center outline-none focus:border-primary focus:ring-8 focus:ring-primary/5 transition-all shadow-inner group-hover/input:border-slate-200"
                                         />
                                         <div className="absolute -top-3 -right-3 w-8 h-8 bg-primary text-white rounded-lg flex items-center justify-center shadow-lg transform rotate-12">

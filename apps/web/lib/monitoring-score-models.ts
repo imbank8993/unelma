@@ -1,4 +1,4 @@
-import { availableStudentScoreTypes, selectedStudentScore, STUDENT_SCORE_LABELS } from '@acca-cbt/shared';
+import { accumulatedMaxScore, availableStudentScoreTypes, selectedStudentScore, STUDENT_SCORE_LABELS } from '@acca-cbt/shared';
 import type { ExamAttemptRecord } from './api/proctor';
 
 /** Staff can inspect every configured model, independently of student publication. */
@@ -10,8 +10,9 @@ export function monitoringScoreModels(attempt: ExamAttemptRecord) {
         });
         return {
             type, label: STUDENT_SCORE_LABELS[type], score,
+            max: type === 'accumulation' ? accumulatedMaxScore(attempt) : null,
             pendingLabel: attempt.needs_manual_grading ? 'Menunggu koreksi'
-                : type === 'classical' ? 'Belum tersedia' : 'Menunggu perhitungan IRT',
+                : type === 'classical' || type === 'accumulation' ? 'Belum tersedia' : 'Menunggu perhitungan IRT',
         };
     });
 }

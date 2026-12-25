@@ -95,6 +95,29 @@ export interface ExamPassResult {
     unmapped_question_count?: number;
 }
 
+export type CpnsSubtestState = 'passed' | 'failed' | 'pending' | 'incomparable';
+
+/** `cpns_result` pada hasil siswa: skor akumulasi dan passing grade per subtes SKD CPNS. */
+export interface CpnsResult {
+    score: number | null;
+    max_score: number;
+    pending: boolean;
+    subtests: Array<{
+        key: 'twk' | 'tiu' | 'tkp';
+        label: string;
+        name: string;
+        question_count: number;
+        score: number | null;
+        max_score: number;
+        passing_grade: number;
+        shortfall: number | null;
+        status: CpnsSubtestState;
+    }>;
+    /** Null bila ujian tidak memuat ketiga subtes. */
+    status: CpnsSubtestState | null;
+    rules: Array<{ key: string; label: string; passing_grade: number }>;
+}
+
 export const PASS_STATE_LABELS: Record<ExamPassState, string> = {
     passed: 'Lulus',
     failed: 'Tidak Lulus',

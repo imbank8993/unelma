@@ -155,6 +155,10 @@ export const DEFAULT_EXAM_TYPE_CATALOG: ExamTypeCatalog = {
     }],
 };
 
+/** Skor maksimum tiap subtes SKD resmi: TWK 30 soal, TIU 35 soal, TKP 45 soal, masing-masing 5 poin. */
+export type SkdSubtest = 'twk' | 'tiu' | 'tkp';
+export const SKD_OFFICIAL_MAX_SCORES: Record<SkdSubtest, number> = { twk: 150, tiu: 175, tkp: 225 };
+
 export function isBuiltinExamType(code: string | null | undefined): boolean {
     return (BUILTIN_EXAM_TYPE_CODES as readonly string[]).includes((code || '').trim());
 }

@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable, InternalServerErrorException } from '@n
 import { selectedStudentScore, studentScoreType, STUDENT_SCORE_LABELS, type AuthUser } from '@acca-cbt/shared';
 import { DbService } from '../prisma/prisma-db-adapter';
 import { assertAnswerKeysReleased } from '../common/answer-key-release';
+import { asAccumulationAttempt, cpnsPersonalityQuestionIds, cpnsResults } from '../common/cpns-result';
+import { withQuestionTopics } from '../common/exam-question-topics';
 import { examDeadline } from '../common/exam-deadline';
 
 const FINISHED_STATUSES = ['submitted', 'auto_submitted'];
@@ -101,9 +103,15 @@ export class StudentAnalyticsService {
         if (membership.error) throw new InternalServerErrorException('Izin analisis belum dapat diperiksa.');
         const schools = [...new Set((membership.data || []).map((row: any) => row.organization_id))];
         if (schools.length !== 1) throw new ForbiddenException('Analisis memerlukan keanggotaan sekolah yang aktif.');
-        const scoped = latestPerExam(visible.filter((row: any) => row.exams.organization_id === schools[0]));
+        const scoped = await this.withCpnsScores(latestPerExam(visible.filter((row: any) => row.exams.organization_id === schools[0])));
         return { attempts: scoped.filter(row => analyticsScore(row) !== null),
             excludedAttempts: scoped.filter(row => analyticsScore(row) === null).length };
+    }
+
+    /** Ujian CPNS dianalisis dengan skor akumulasi, sama dengan halaman hasil siswa. */
+    private async withCpnsScores(rows: any[]) {
+        const cpns = await cpnsResults(this.db, rows);
+        return rows.map(row => cpns.has(row.id) ? { ...asAccumulationAttempt(row, cpns.get(row.id)), is_cpns: true } : row);
     }
 
     /** Only compare students with final scores in the exact same set of exams. */
@@ -111,8 +119,8 @@ export class StudentAnalyticsService {
         if (!attempts.length) return { rank: null, percentile: null, totalStudents: 0, comparison: null };
         const examIds = attempts.map(attempt => attempt.exams.id);
         const result = await this.db.from('cbt_exam_attempts').select(`id, exam_id, user_id, total_score, score_irt, detailed_scores,
-            needs_manual_grading, metadata, finished_at,
-            exams:cbt_exams(id, organization_id, show_results, scoring_type, metadata)`)
+            needs_manual_grading, metadata, finished_at, status,
+            exams:cbt_exams(id, title, organization_id, show_results, scoring_type, exam_type, metadata)`)
             .in('exam_id', examIds).in('status', FINISHED_STATUSES);
         if (result.error) throw new InternalServerErrorException('Perbandingan nilai belum dapat dimuat.');
         const school = attempts[0].exams.organization_id;
@@ -120,8 +128,8 @@ export class StudentAnalyticsService {
             .eq('organization_id', school).eq('is_active', true);
         if (members.error) throw new InternalServerErrorException('Izin peserta pembanding belum dapat diperiksa.');
         const memberIds = new Set((members.data || []).map((row: any) => row.user_id));
-        const rows = latestPerExam((result.data || []).filter((row: any) =>
-            row.exams?.show_results === true && row.exams.organization_id === school && memberIds.has(row.user_id)));
+        const rows = await this.withCpnsScores(latestPerExam((result.data || []).filter((row: any) =>
+            row.exams?.show_results === true && row.exams.organization_id === school && memberIds.has(row.user_id))));
         const groups = new Map<string, any[]>();
         for (const row of rows) {
             const group = groups.get(row.user_id) || []; group.push(row); groups.set(row.user_id, group);
@@ -208,11 +216,15 @@ export class StudentAnalyticsService {
                 const snapshots = (snapshotResult.data || []).filter((row: any) => row.exam_id === attempt.exams.id);
                 if (!snapshots.length) continue;
                 analyzedExams++;
+                // TKP dinilai per poin: tidak ikut hitungan benar/salah.
+                const pointsOnly = attempt.is_cpns ? cpnsPersonalityQuestionIds(attempt.exams,
+                    await withQuestionTopics(this.db, snapshots.map((row: any) => row.question_snapshot)) as any) : new Set<string>();
                 const seen = new Set<string>();
                 for (const row of snapshots) {
                     const question = row.question_snapshot;
                     if (!question?.id || seen.has(question.id)) continue;
                     seen.add(question.id);
+                    if (pointsOnly.has(question.id)) continue;
                     const type = String(question.type || '').toLowerCase();
                     const answer = answers.get(`${attempt.id}:${question.id}`);
                     const answered = Boolean(answer?.selected_option_id ||

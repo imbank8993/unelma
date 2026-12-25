@@ -2,6 +2,7 @@
 import DashboardPageTitle from '@/app/components/DashboardPageTitle';
 import { Spinner } from '@/app/components/ui/Spinner';
 import { dashboardResultScore, officialResults } from '@/lib/student-dashboard-score';
+import { formatScore } from '@/lib/exam-type-catalog';
 import { StudentScoreAverages } from '@/app/components/student/StudentScoreAverages';
 import { getSetting,pickAnnouncements,type Announcement } from '@/lib/api/settings';
 import {
@@ -469,12 +470,12 @@ export default function SiswaDashboard() {
                                                 <div className="flex items-start justify-between">
                                                     <p className="truncate pr-2 text-xs font-semibold leading-none text-slate-700 dark:text-slate-200">{res.exams?.title || 'Ujian'}</p>
                                                     <p className="shrink-0 text-[10px] leading-none text-slate-400">
-                                                        <span className={`font-mono text-xs font-black ${textColorClass}`}>{gradingPending ? pendingLabel : score.toFixed(2)}</span>{!gradingPending && (res.score_type?.startsWith('irt_') ? ' (200–800)' : '/100')}
+                                                        <span className={`font-mono text-xs font-black ${textColorClass}`}>{gradingPending ? pendingLabel : res.cpns_result ? formatScore(score) : score.toFixed(2)}</span>{!gradingPending && (res.score_type?.startsWith('irt_') ? ' (200–800)' : res.score_type === 'accumulation' ? (res.score_max ? `/${res.score_max} poin` : ' poin') : '/100')}
                                                     </p>
                                                 </div>
                                                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                                                     {/* Skala IRT 200–800 dipetakan ke lebar 0–100%. */}
-                                                    <div className="h-full rounded-full bg-gradient-to-r from-[#030C4D] to-[#2563EB]" style={{ width: `${Math.min(100, Math.max(0, res.score_type?.startsWith('irt_') ? (score - 200) / 6 : score))}%` }}></div>
+                                                    <div className="h-full rounded-full bg-gradient-to-r from-[#030C4D] to-[#2563EB]" style={{ width: `${Math.min(100, Math.max(0, res.score_type?.startsWith('irt_') ? (score - 200) / 6 : res.score_type === 'accumulation' ? (res.score_max ? score / res.score_max * 100 : 0) : score))}%` }}></div>
                                                 </div>
                                             </div>
                                         );

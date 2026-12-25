@@ -1,7 +1,8 @@
 "use client";
 import DashboardPageTitle from '@/app/components/DashboardPageTitle';
-import { PassResultBadge, passResultSummary } from '@/components/exams/PassResultBadge';
+import { CpnsResultBadges, PassResultBadge, passResultSummary } from '@/components/exams/PassResultBadge';
 import { selectedStudentScore, studentScoreType, STUDENT_SCORE_LABELS } from '@acca-cbt/shared';
+import { formatScore } from '@/lib/exam-type-catalog';
 import { getStudentResultsResult,type StudentResult } from '@/lib/api/students';
 import { retryExamEvidence } from '@/lib/exam-evidence-outbox';
 import { formatSchoolDateTime } from '@/lib/school-time';
@@ -127,6 +128,7 @@ export default function StudentResultsPage() {
                         const displayedScore = attempt.display_score !== undefined ? attempt.display_score : selectedStudentScore(attempt, attempt.exams);
                         const scoreLabel = attempt.score_label || STUDENT_SCORE_LABELS[studentScoreType(attempt.exams)];
                         const canViewDetails = attempt.exams?.show_results === true;
+                        const accumulation = (attempt.score_type || studentScoreType(attempt.exams)) === 'accumulation';
                         const classical = (attempt.score_type || studentScoreType(attempt.exams)) === 'classical';
 
                         return (
@@ -154,6 +156,7 @@ export default function StudentResultsPage() {
                                         )}
                                         {attempt.needs_manual_grading && <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">Menunggu penilaian</span>}
                                         {canViewDetails && <PassResultBadge result={attempt.pass_result} />}
+                                        {canViewDetails && attempt.cpns_result && <CpnsResultBadges result={attempt.cpns_result} />}
                                         {!canViewDetails && <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Nilai belum dibuka guru</span>}
                                     </div>
                                 </div>
@@ -162,8 +165,8 @@ export default function StudentResultsPage() {
                                     <div className="shrink-0 text-right">
                                         <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{scoreLabel}</p>
                                         <p className="mt-0.5 text-2xl font-semibold tabular-nums text-[#030C4D] dark:text-white">
-                                            {displayedScore == null ? '—' : Number(displayedScore).toFixed(2)}
-                                            <span className="ml-0.5 text-xs font-normal text-slate-400">{classical ? '/100' : ' 200–800'}</span>
+                                            {displayedScore == null ? '—' : attempt.cpns_result ? formatScore(displayedScore) : Number(displayedScore).toFixed(2)}
+                                            <span className="ml-0.5 text-xs font-normal text-slate-400">{accumulation ? (attempt.score_max ? `/${attempt.score_max} poin` : ' poin') : classical ? '/100' : ' 200–800'}</span>
                                         </p>
                                         {attempt.pass_result && passResultSummary(attempt.pass_result) && (
                                             <p className="mt-0.5 max-w-[14rem] text-[11px] text-slate-500 dark:text-slate-400">{passResultSummary(attempt.pass_result)}</p>

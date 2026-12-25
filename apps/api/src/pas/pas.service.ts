@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '@acca-cbt/shared';
 import { AuthorizationService } from '../auth/authorization.service';
+import { backfillAccumulatedScores } from '../common/accumulated-score';
 import { collaborationGrants, collaboratorCounts } from '../common/collaboration-access';
 import { DbService } from '../prisma/prisma-db-adapter';
 import { assertExamsHaveNoHistory, lockExamsForDeletion } from '../common/exam-deletion';
@@ -293,6 +294,7 @@ export class PasService {
                 if (change.scoringRuleLocked) result.scoring_rule_locked.push(label);
                 const { error } = await db.from('cbt_exams').update({ ...change.update, updated_at: now }).eq('id', exam.id);
                 if (error) throw new BadRequestException(`Pengaturan ${label} belum berhasil diterapkan.`);
+                await backfillAccumulatedScores(db, exam.id, (change.update as PasExamRow).scoring_type);
                 result.updated += 1;
             }
             return result;

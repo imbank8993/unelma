@@ -56,7 +56,8 @@ export const SCORING_OPTIONS = [
     { value: 'classical', label: 'Penilaian Klasik', info: 'Nilai dihitung berdasarkan proporsi jawaban benar (0-100).' },
     { value: 'irt_1pl', label: 'IRT Rasch (1PL)', info: 'Mempertimbangkan tingkat kesukaran tiap butir soal.' },
     { value: 'irt_2pl', label: 'IRT 2PL (Bobot Kesukaran + Pembeda)', info: 'Mempertimbangkan daya beda dan tingkat kesukaran soal.' },
-    { value: 'irt_3pl', label: 'IRT 3PL (Bobot Lengkap + Tebakan)', info: 'Mempertimbangkan daya beda, kesukaran, dan peluang tebakan semu.' }
+    { value: 'irt_3pl', label: 'IRT 3PL (Bobot Lengkap + Tebakan)', info: 'Mempertimbangkan daya beda, kesukaran, dan peluang tebakan semu.' },
+    { value: 'accumulation', label: 'Akumulasi Skor (jumlah skor bank soal)', info: 'Nilai adalah jumlah skor yang diatur di bank soal, tanpa diubah ke skala 0-100 (mis. SKD CPNS).' }
 ];
 
 export interface CreateExamModalProps {
@@ -884,6 +885,11 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                                         examType: nextType,
                                         isPublic: !isFolderType(nextType) ? prev.isPublic : false,
                                         requireBank: isAssignmentType(nextType) ? prev.requireBank : true,
+                                        // Nilai tugas diisi guru, jadi Akumulasi Skor tidak berlaku.
+                                        ...(isAssignmentType(nextType) && prev.scoringTypes.includes('accumulation') ? {
+                                            scoringTypes: prev.scoringTypes.length > 1 ? prev.scoringTypes.filter(type => type !== 'accumulation') : ['classical'],
+                                            studentScoreType: prev.studentScoreType === 'accumulation' ? 'classical' as const : prev.studentScoreType,
+                                        } : {}),
                                     }));
                                 }}
                             />
@@ -1447,7 +1453,7 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <ModalField label="Sistem Penilaian" required>
                                 <MultiSelect
-                                    options={SCORING_OPTIONS.map((opt) => ({
+                                    options={SCORING_OPTIONS.filter((opt) => opt.value !== 'accumulation' || !isAssignmentType(formData.examType)).map((opt) => ({
                                         value: opt.value,
                                         label: opt.label,
                                     }))}
@@ -1458,6 +1464,8 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                                             scoringTypes: selectedVals,
                                             studentScoreType: !prev.scoringTypes.some(type => type.startsWith('irt_')) && selectedVals.some(type => type.startsWith('irt_'))
                                                 ? studentScoreType({ scoring_type: selectedVals.join(',') })
+                                                : !prev.scoringTypes.includes('accumulation') && selectedVals.includes('accumulation')
+                                                ? 'accumulation'
                                                 : availableStudentScoreTypes(selectedVals.join(',')).includes(prev.studentScoreType)
                                                 ? prev.studentScoreType : studentScoreType({ scoring_type: selectedVals.join(',') }),
                                         }));

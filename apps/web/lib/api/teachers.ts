@@ -57,6 +57,7 @@ export interface GradingEssayAnswer {
     id: string;
     essay_answer: unknown;
     score: number | null;
+    is_correct: boolean | null;
     bank_questions: GradingQuestion;
 }
 

@@ -22,13 +22,13 @@ export function AttemptScoreCard({ attempt }: { attempt: ExamAttemptRecord }) {
                                 <span className="text-xs text-slate-400 text-right">{model.pendingLabel}</span>
                             ) : (
                                 <span className="text-lg font-bold text-[#030C4D] tabular-nums">
-                                    {model.score.toFixed(2)}<span className="ml-1 text-xs text-slate-400">/100</span>
+                                    {model.score.toFixed(2)}<span className="ml-1 text-xs text-slate-400">{model.type === 'accumulation' ? (model.max === null ? 'poin' : `/${model.max} poin`) : '/100'}</span>
                                 </span>
                             )}
                         </div>
                         {model.score !== null && (
                             <div className="mt-1.5 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div className="h-full bg-[#030C4D] rounded-full" style={{ width: `${model.score}%` }} />
+                                <div className="h-full bg-[#030C4D] rounded-full" style={{ width: `${model.type === 'accumulation' ? (model.max ? Math.min(100, model.score / model.max * 100) : 0) : model.score}%` }} />
                             </div>
                         )}
                     </div>

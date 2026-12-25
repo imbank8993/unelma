@@ -37,7 +37,7 @@ export interface PasExamSettings {
 
 export const COMPLEX_SCORING_RULES = ['official', 'proportional'] as const;
 
-export const PAS_SCORING_MODELS = ['classical', 'irt_1pl', 'irt_2pl', 'irt_3pl'] as const;
+export const PAS_SCORING_MODELS = ['classical', 'irt_1pl', 'irt_2pl', 'irt_3pl', 'accumulation'] as const;
 export type PasScoringModel = typeof PAS_SCORING_MODELS[number];
 
 export interface PasExamSettingsConfig {
@@ -90,7 +90,7 @@ function readSettings(value: unknown, label: string): Partial<PasExamSettings> {
     }
     if (value.scoring !== undefined) {
         if (!PAS_SCORING_MODELS.includes(value.scoring as PasScoringModel)) {
-            throw new BadRequestException(`${label}: model penilaian harus Klasik atau IRT 1PL/2PL/3PL.`);
+            throw new BadRequestException(`${label}: model penilaian harus Klasik, IRT 1PL/2PL/3PL, atau Akumulasi Skor.`);
         }
         result.scoring = value.scoring as PasScoringModel;
     }

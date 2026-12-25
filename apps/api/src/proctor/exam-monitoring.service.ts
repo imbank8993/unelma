@@ -1,6 +1,6 @@
 import { examPassStatuses } from '../common/exam-pass-status';
 import { finishedAttemptOrder, withoutSupersededAttempts } from '../common/attempt-history';
-import { buildTopicAnalysis, hasStoredAnswer } from '@acca-cbt/shared';
+import { buildTopicAnalysis, hasStoredAnswer, usesAccumulationScoring } from '@acca-cbt/shared';
 import { withQuestionTopics } from '../common/exam-question-topics';
 import { attemptHealth } from '../common/attempt-health';
 import { MONITORING_EVENTS, connectionLostAtClose } from '../common/exam-monitoring';
@@ -130,7 +130,7 @@ export class ExamMonitoringService {
         }
 
         const [{ data: exam }, questions] = await Promise.all([
-            this.db.from('cbt_exams').select('id, organization_id, created_by, exam_type, start_time, end_time, duration_minutes, metadata').eq('id', examId).maybeSingle(),
+            this.db.from('cbt_exams').select('id, organization_id, created_by, exam_type, scoring_type, start_time, end_time, duration_minutes, metadata').eq('id', examId).maybeSingle(),
             readExamQuestionVersion(this.db, examId),
         ]);
         // Jenis ujian kustom: skor mentah dan status Lulus/Tidak Lulus per pengerjaan.
@@ -198,6 +198,7 @@ export class ExamMonitoringService {
                 // ID perangkat mentah tidak perlu sampai ke browser pengawas.
                 device_fingerprint: undefined,
                 pass_result: passResults.get(attempt.id) || null,
+                ...(usesAccumulationScoring(exam?.scoring_type) ? { uses_accumulation: true } : {}),
                 monitoring_history: history,
             };
         });

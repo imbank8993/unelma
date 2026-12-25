@@ -146,7 +146,8 @@ test('auto grading creates an unanswered essay row that the teacher can grade', 
     db.tables.cbt_exam_attempts[0].total_score = null;
     db.tables.cbt_answers = [];
     const result = await new GradingService(db, {}, { post: async () => ({ ...response(0), items: [] }) }).gradeAttemptFromSavedAnswers('a');
-    assert.equal(result.hasEssay, true);
+    // Esai yang tidak dijawab bernilai 0 dan tidak menahan nilai akhir.
+    assert.equal(result.hasEssay, false);
     const teacher = new TeachersService(db, staff, {}, noRelative);
     const details = await teacher.gradingDetails({ id: 'teacher' }, 'a');
     assert.equal(details.essayAnswers.length, 1);

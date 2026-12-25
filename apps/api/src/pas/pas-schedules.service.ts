@@ -19,6 +19,7 @@ import { DbService, type DbSession } from '../prisma/prisma-db-adapter';
 import { SettingsService } from '../settings/settings.service';
 import type { CreatePASScheduleDto, CreatePASSessionDto } from './dto/pas.dto';
 import { loadPasReadiness } from './pas-readiness';
+import { backfillAccumulatedScores } from '../common/accumulated-score';
 import { pasExamLabel, pasExamSettingsColumns, pasExamSettingsUpdate, resolvePasExamSettings, storedPasExamSettings } from '../common/pas-exam-settings';
 import { DEFAULT_EXAM_TYPE_CATALOG, EXAM_TYPE_RULE_METADATA_KEY, folderExamTypeRule } from '../common/exam-type-catalog';
 
@@ -439,6 +440,7 @@ export class PasSchedulesService {
                 const change = pasExamSettingsUpdate(keeper, settings, history.has(keeper.id));
                 const { error: settingsError } = await db.from('cbt_exams').update(change.update).eq('id', keeper.id);
                 if (settingsError) throw new BadRequestException('Pengaturan ujian gabungan belum dapat diterapkan.');
+                await backfillAccumulatedScores(db, keeper.id, (change.update as { scoring_type?: string }).scoring_type);
                 await this.refreshExamClasses(db, keeper.id);
                 result.merged += removable.length;
                 result.groups += 1;

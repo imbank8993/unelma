@@ -10,7 +10,8 @@ import {
     Logger,
     NotFoundException,
 } from '@nestjs/common';
-import { availableStudentScoreTypes, studentScoreType, type AuthUser } from '@acca-cbt/shared';
+import { availableStudentScoreTypes, studentScoreType, usesAccumulationScoring, type AuthUser } from '@acca-cbt/shared';
+import { backfillAccumulatedScores } from '../common/accumulated-score';
 import { AuthorizationService } from '../auth/authorization.service';
 import { CbtRolesService } from '../auth/cbt-roles.service';
 import { insertIdempotently } from '../common/idempotent-create';
@@ -446,6 +447,7 @@ export class ExamAdminService {
                 .eq('id', examId);
 
             if (error) throw new BadRequestException(error.message);
+            await backfillAccumulatedScores(db, examId, dto.scoringType);
 
             return { id: examId };
         });
@@ -1164,6 +1166,10 @@ export class ExamAdminService {
     ): Record<string, unknown> {
         const isAssignment = examType === 'assignment';
 
+        // Nilai tugas diisi guru (0–100), bukan dijumlahkan dari bank soal.
+        if (isAssignment && usesAccumulationScoring(dto.scoringType)) {
+            throw new BadRequestException('Akumulasi Skor tidak tersedia untuk tugas.');
+        }
         if (dto.studentScoreType && !availableStudentScoreTypes(dto.scoringType).includes(dto.studentScoreType)) {
             throw new BadRequestException('Jenis nilai siswa harus sesuai dengan sistem penilaian ujian.');
         }

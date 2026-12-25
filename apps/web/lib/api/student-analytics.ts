@@ -15,7 +15,7 @@ import { apiGet } from './client';
 // NestJS merakit objek dengan nama bidang yang sama.
 
 export interface StudentAnalyticsOverview {
-    scoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
+    scoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl' | 'accumulation';
     scoreLabel?: string;
     totalExams: number;
     completedExams: number;

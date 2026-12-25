@@ -16,7 +16,7 @@ export function StudentScoreAverages({ results }: { results: StudentResult[] }) 
                     <dt className="mb-1 text-xs font-semibold text-slate-600">{summary.label}</dt>
                     <dd className="text-2xl font-black leading-none text-slate-800 tabular-nums">
                         {summary.average}
-                        <span className="ml-1 text-xs font-normal text-slate-400">{summary.type === 'classical' ? '/100' : '200–800'}</span>
+                        <span className="ml-1 text-xs font-normal text-slate-400">{summary.type === 'classical' ? '/100' : summary.type === 'accumulation' ? 'poin' : '200–800'}</span>
                     </dd>
                     <p className="mt-1 text-[11px] text-slate-500">Dari {summary.count} ujian</p>
                 </div>)}

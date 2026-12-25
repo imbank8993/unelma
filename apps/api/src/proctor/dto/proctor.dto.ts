@@ -84,8 +84,8 @@ class ExamFieldsDto {
     showResults?: boolean;
 
     @IsOptional()
-    @IsIn(['classical', 'irt_1pl', 'irt_2pl', 'irt_3pl'])
-    studentScoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
+    @IsIn(['classical', 'irt_1pl', 'irt_2pl', 'irt_3pl', 'accumulation'])
+    studentScoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl' | 'accumulation';
 
     @IsOptional()
     @IsBoolean()
@@ -139,7 +139,7 @@ class ExamFieldsDto {
     @ApiPropertyOptional({ default: 'classical', example: 'classical,irt_2pl' })
     @IsOptional()
     @IsString()
-    @Matches(/^$|^(classical|irt_1pl|irt_2pl|irt_3pl)(,(classical|irt_1pl|irt_2pl|irt_3pl))*$/, {
+    @Matches(/^$|^(classical|irt_1pl|irt_2pl|irt_3pl|accumulation)(,(classical|irt_1pl|irt_2pl|irt_3pl|accumulation))*$/, {
         message: 'Sistem penilaian tidak dikenal.',
     })
     scoringType?: string;

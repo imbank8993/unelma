@@ -95,8 +95,8 @@ function gradingFixture(options = {}) {
             { id: 'personality', bank_id: 'bank', type: 'sjt', score_default: 100 },
         ],
         cbt_answers: [
-            { id: 'a1', question_id: 'essay-1', attempt_id: 'attempt', score: 0, is_correct: null },
-            { id: 'a2', question_id: 'essay-2', attempt_id: 'attempt', score: 0, is_correct: null },
+            { id: 'a1', question_id: 'essay-1', attempt_id: 'attempt', essay_answer: 'jawaban', score: 0, is_correct: null },
+            { id: 'a2', question_id: 'essay-2', attempt_id: 'attempt', essay_answer: 'jawaban', score: 0, is_correct: null },
             { id: 'a3', question_id: 'mcq', attempt_id: 'attempt', score: 10, is_correct: true },
             { id: 'a4', question_id: 'personality', attempt_id: 'attempt', score: 999, is_correct: null },
             { id: 'foreign', question_id: 'essay-1', attempt_id: 'other', score: 0, is_correct: null },

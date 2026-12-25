@@ -1,3 +1,5 @@
+import { hasStoredAnswer } from '@acca-cbt/shared';
+
 /**
  * Ke kolom mana sebuah jawaban disimpan.
  *
@@ -32,6 +34,18 @@ export const COMPLEX_ANSWER_TYPES = [
 
 export function isEssayType(type: string | null | undefined): boolean {
     return ESSAY_TYPES.includes(type || '');
+}
+
+/**
+ * Esai menahan nilai akhir hanya bila siswa menjawabnya dan guru belum menilai.
+ *
+ * Esai yang tidak dijawab bernilai 0 tanpa ditandai "sudah dinilai", sehingga
+ * jawaban yang datang belakangan (pemulihan, salinan luring) kembali menunggu.
+ */
+export function essayAwaitsGrade(answer: { score?: unknown; is_correct?: unknown; essay_answer?: unknown;
+    selected_option_id?: unknown } | null | undefined): boolean {
+    return !!answer && hasStoredAnswer(answer) &&
+        !(typeof answer.score === 'number' && Number.isFinite(answer.score) && typeof answer.is_correct === 'boolean');
 }
 
 /** True bila jawabannya masuk `essay_answer`, false bila masuk `selected_option_id`. */
