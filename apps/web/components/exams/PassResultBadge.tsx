@@ -1,5 +1,6 @@
 import React from 'react';
-import { formatScore, PASS_STATE_LABELS, type ExamPassResult } from '@/lib/exam-type-catalog';
+import { CheckCircle2, Clock, Info, XCircle } from 'lucide-react';
+import { formatScore, PASS_STATE_LABELS, type CpnsResult, type CpnsSubtestState, type ExamPassResult } from '@/lib/exam-type-catalog';
 
 /**
  * Status kelulusan jenis ujian kustom (Pengaturan → Jenis Ujian).
@@ -92,5 +93,67 @@ export function PassResultDetail({ result }: { result?: ExamPassResult | null })
                 </table>
             )}
         </div>
+    );
+}
+
+const CPNS_STATE: Record<CpnsSubtestState, { icon: typeof Info; badge: string; card: string }> = {
+    passed: { icon: CheckCircle2, badge: STATE_CLASS.passed, card: 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-500/10' },
+    failed: { icon: XCircle, badge: STATE_CLASS.failed, card: 'border-red-200 bg-red-50/50 dark:border-red-500/30 dark:bg-red-500/10' },
+    pending: { icon: Clock, badge: STATE_CLASS.unmapped, card: 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900' },
+    incomparable: { icon: Info, badge: STATE_CLASS.unmapped, card: 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900' },
+};
+
+function CpnsBadge({ status, children }: { status: CpnsSubtestState; children: React.ReactNode }) {
+    const { icon: Icon, badge } = CPNS_STATE[status];
+    return <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badge}`}>
+        <Icon size={13} className="shrink-0" aria-hidden="true" />{children}
+    </span>;
+}
+
+const CPNS_STATE_TEXT: Record<CpnsSubtestState, string> = {
+    passed: 'Lulus PG', failed: 'Belum lulus PG', pending: 'Menunggu penilaian', incomparable: 'PG tidak dapat dibandingkan',
+};
+
+/** Status ringkas untuk daftar hasil: keseluruhan untuk SKD lengkap, per subtes untuk paket satu subtes. */
+export function CpnsResultBadges({ result }: { result: CpnsResult }) {
+    if (result.pending) return null;
+    if (result.status) return <CpnsBadge status={result.status}>{CPNS_STATE_TEXT[result.status]}</CpnsBadge>;
+    return <>{result.subtests.map(subtest => <CpnsBadge key={subtest.key} status={subtest.status}>{subtest.label}: {CPNS_STATE_TEXT[subtest.status]}</CpnsBadge>)}</>;
+}
+
+/** Skor dan passing grade per subtes SKD CPNS, beserta aturannya. */
+export function CpnsResultDetail({ result }: { result: CpnsResult }) {
+    return (
+        <section aria-label="Passing grade SKD CPNS" className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold text-slate-900 dark:text-white">Passing grade (PG) SKD CPNS</h2>
+                {result.status && <CpnsBadge status={result.status}>
+                    {result.status === 'passed' ? 'Lulus PG semua subtes' : result.status === 'failed' ? 'Belum lulus PG keseluruhan' : CPNS_STATE_TEXT[result.status]}
+                </CpnsBadge>}
+            </div>
+            {result.subtests.length > 0 ? (
+                <ul className={`mt-4 grid grid-cols-1 gap-3 ${result.subtests.length === 3 ? 'md:grid-cols-3' : result.subtests.length === 2 ? 'md:grid-cols-2' : ''}`}>
+                    {result.subtests.map(subtest => (
+                        <li key={subtest.key} className={`rounded-xl border p-4 ${CPNS_STATE[subtest.status].card}`}>
+                            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{subtest.name}</p>
+                            <p className="mt-2 text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
+                                {subtest.score == null ? '—' : formatScore(subtest.score)}
+                                <span className="ml-1 text-sm font-normal text-slate-500 dark:text-slate-400">/ {formatScore(subtest.max_score)}</span>
+                            </p>
+                            <p className="mb-2 mt-1 text-xs text-slate-600 dark:text-slate-300">Batas PG {formatScore(subtest.passing_grade)} · {subtest.question_count} soal</p>
+                            <CpnsBadge status={subtest.status}>
+                                {subtest.status === 'failed' ? `Belum lulus PG, kurang ${formatScore(subtest.shortfall)} poin` : CPNS_STATE_TEXT[subtest.status]}
+                            </CpnsBadge>
+                            {subtest.status === 'incomparable' && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+                                Jumlah atau skor soal berbeda dari SKD resmi, status PG tidak dapat dibandingkan.
+                            </p>}
+                        </li>
+                    ))}
+                </ul>
+            ) : <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">Subtes soal pada ujian ini belum dikenali, jadi hanya skor totalnya yang ditampilkan.</p>}
+            <p className="mt-3 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                * Passing grade formasi umum: {result.rules.map(rule => `${rule.label} ${formatScore(rule.passing_grade)}`).join(', ')}. Tiap subtes harus mencapai batasnya sendiri. Formasi khusus berbeda, dan lulus PG belum berarti lolos seleksi karena masih ada peringkat.
+            </p>
+        </section>
     );
 }

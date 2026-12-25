@@ -10,7 +10,7 @@ import type {
 } from './api/proctor';
 import type { QuestionOptionRecord, QuestionRecord } from './api/questions';
 import { difficultyLabel, discriminationLabel, type IrtCalibration } from './irt-calibration';
-import { hasThetaIrtScale, irtScaledScore, classicalDifficulty, classicalDifficultyIndex } from '@acca-cbt/shared';
+import { accumulatedMaxScore, selectedStudentScore, usesAccumulationScoring, hasThetaIrtScale, irtScaledScore, classicalDifficulty, classicalDifficultyIndex } from '@acca-cbt/shared';
 
 interface ExportItemAnalysis {
     id: string;
@@ -197,6 +197,7 @@ export async function buildAnalysisWorkbook({
         ? new Intl.DateTimeFormat('id-ID', { timeZone, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value)) : 'Belum tercatat';
     const generatedAt = new Date().toISOString();
     const irtModels = enabledIrtModels(exam?.scoring_type);
+    const accumulation = usesAccumulationScoring(exam?.scoring_type);
     const attemptById = new Map(attempts.map(attempt => [attempt.id, attempt]));
     // ─────────────────────────────────────────────────────────────────────────────
     // SHEET 1: Rekap_Hasil (Hasil & Ringkasan Siswa)
@@ -229,6 +230,11 @@ export async function buildAnalysisWorkbook({
                 'Pengerjaan': (a.attempt_count ?? 1) > 1
                     ? `Ke-${a.attempt_number} dari ${a.attempt_count}${a.is_latest_attempt ? ' (nilai resmi)' : ' (riwayat)'}` : '-',
                 'Nilai Klasik': !['submitted', 'auto_submitted'].includes(a.status) ? 'Belum dikumpulkan' : a.total_score == null ? 'Menunggu penilaian' : Number(a.detailed_scores?.classical ?? a.total_score).toFixed(2),
+                ...(accumulation ? {
+                    'Akumulasi Skor': !['submitted', 'auto_submitted'].includes(a.status) ? 'Belum dikumpulkan'
+                        : selectedStudentScore(a, { scoring_type: 'accumulation' }) ?? 'Menunggu penilaian',
+                    'Skor Maksimum': accumulatedMaxScore(a) ?? '-',
+                } : {}),
                 // Jenis ujian kustom (Pengaturan → Jenis Ujian): skor mentah, subtes, status kelulusan.
                 ...(a.pass_result ? {
                     ...(a.pass_result.score_mode === 'raw' ? { 'Skor Mentah': a.pass_result.raw_score } : {}),

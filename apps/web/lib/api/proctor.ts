@@ -175,6 +175,8 @@ export interface DeviceInfo {
 export interface ExamAttemptRecord {
     /** Jenis ujian kustom: skor mentah, subtes, dan status Lulus/Tidak Lulus. */
     pass_result?: ExamPassResult | null;
+    /** Ujian memakai metode Akumulasi Skor (dikirim pada daftar peserta monitoring). */
+    uses_accumulation?: boolean;
     screen_share_exception?: {
         reason: string; created_at: string | null; created_by: string | null;
         /** exam = ujian ini saja; period = semua ujian di periode ASAS/ASAT/AM. */
@@ -571,7 +573,7 @@ export interface ExamInput {
     randomizeQuestions?: boolean;
     randomizeOptions?: boolean;
     showResults?: boolean;
-    studentScoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
+    studentScoreType?: 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl' | 'accumulation';
     showAnswerKeys?: boolean;
     /** Pembahasan dibuka per siswa begitu selesai, tanpa menunggu jadwal berakhir. */
     answerKeysAfterFinish?: boolean;

@@ -3,7 +3,8 @@ import './student-result.css';
 import { ResultImagePreview } from '@/app/components/questions/ResultImagePreview';
 import { selectedStudentScore, studentScoreType, STUDENT_SCORE_LABELS } from '@acca-cbt/shared';
 import { TopicAnalysisPanel } from '@/app/components/monitoring/TopicAnalysisPanel';
-import { PassResultDetail } from '@/components/exams/PassResultBadge';
+import { formatScore } from '@/lib/exam-type-catalog';
+import { CpnsResultDetail, PassResultDetail } from '@/components/exams/PassResultBadge';
 import { QuestionRenderer } from '@/app/components/questions/QuestionRenderer';
 import { LatexRenderer } from '@/app/components/questions/LatexRenderer';
 import { safeExternalUrl } from '@/lib/safe-url';
@@ -43,7 +44,7 @@ function StudentAnswerAnalysis({ answer, index, onOpenExplanation }: {
 }) {
     const question = answer.question;
     const isEssay = ['essay', 'esay', 'uraian'].includes(question.type.toLowerCase());
-    const manualPending = isEssay && answer.isCorrect == null;
+    const manualPending = isEssay && !isUnanswered(answer) && answer.isCorrect == null;
     const unanswered = !answer.selectedOptionId &&
         (answer.essayAnswer == null || (typeof answer.essayAnswer === 'string' && !answer.essayAnswer.trim()));
     return (
@@ -344,7 +345,7 @@ export default function StudentResultDetailsPage() {
         matchesQuestionSearch(answer.question.question_text, index + 1, questionSearch));
     const visiblePengetahuan = searchedAnswers.filter(({ answer }) => !PERSONALITY_TYPES.includes(answer.question.type) &&
         (answerFilter === 'semua' || (answerFilter === 'kosong' ? isUnanswered(answer) :
-            !isUnanswered(answer) && answer.isCorrect === (answerFilter === 'benar'))));
+            !isUnanswered(answer) && !answer.pointsOnly && answer.isCorrect === (answerFilter === 'benar'))));
     const visibleKepribadian = searchedAnswers.filter(({ answer }) => PERSONALITY_TYPES.includes(answer.question.type));
     // Navigasi modal mengikuti daftar yang sedang terlihat (tab, pencarian, filter).
     const explainable = (activeTab === 'kepribadian' ? visibleKepribadian : visiblePengetahuan)
@@ -353,11 +354,14 @@ export default function StudentResultDetailsPage() {
     const openExplanation = (answer: StudentAttemptAnswer & { question: StudentResultQuestion }) =>
         hasExplanation(answer.question) ? () => setExplanationAnswerId(answer.id) : undefined;
 
-    const correctCount = pengetahuanAnswers.filter((answer) => answer.isCorrect).length;
-    const totalPengetahuanCount = pengetahuanAnswers.length;
-    const unansweredCount = pengetahuanAnswers.filter(isUnanswered).length;
-    const incorrectCount = pengetahuanAnswers.filter(answer => !isUnanswered(answer) && answer.isCorrect === false).length;
-    const pendingCount = pengetahuanAnswers.filter(answer => !isUnanswered(answer) && answer.isCorrect == null).length;
+    // Soal TKP pilihan ganda berbobot dinilai per poin, jadi tidak ikut hitungan benar/salah.
+    const cpns = attempt.cpns_result;
+    const markedAnswers = pengetahuanAnswers.filter(answer => !answer.pointsOnly);
+    const correctCount = markedAnswers.filter((answer) => answer.isCorrect).length;
+    const totalPengetahuanCount = markedAnswers.length;
+    const unansweredCount = markedAnswers.filter(isUnanswered).length;
+    const incorrectCount = markedAnswers.filter(answer => !isUnanswered(answer) && answer.isCorrect === false).length;
+    const pendingCount = markedAnswers.filter(answer => !isUnanswered(answer) && answer.isCorrect == null).length;
     const assessedCount = correctCount + incorrectCount + unansweredCount;
     const accuracy = assessedCount > 0 ? Math.round(correctCount / assessedCount * 100) : null;
     const elapsedMs = attempt.started_at && attempt.finished_at
@@ -371,7 +375,7 @@ export default function StudentResultDetailsPage() {
     const scoreLabel = attempt.score_label || STUDENT_SCORE_LABELS[studentScoreType(attempt.exams)];
     const onlyPersonality = Boolean(details.personalitySummary?.personalityQuestions && details.personalitySummary.academicQuestions === 0);
     // TKP (SKD CPNS) dinilai sebagai satu total poin, bukan profil per dimensi.
-    const totalOnlyPersonality = attempt.exams?.exam_type === 'skd_cpns' || Boolean(attempt.pass_result);
+    const totalOnlyPersonality = attempt.exams?.exam_type === 'skd_cpns' || Boolean(attempt.pass_result) || Boolean(attempt.cpns_result);
     const gradingPending = !onlyPersonality && displayedScore == null;
     const totalScore = Number(displayedScore || 0);
 
@@ -380,6 +384,7 @@ export default function StudentResultDetailsPage() {
     const dimensionScores = attempt.metadata?.dimension_scores || {};
     const hasKepribadian = kepribadianAnswers.length > 0 || hasDimensionScores;
     const hasPengetahuan = pengetahuanAnswers.length > 0;
+    const hasMarked = hasPengetahuan && (!cpns || totalPengetahuanCount > 0);
 
     // Tabs config — only show kepribadian tab if there's personality data
     const tabs = [
@@ -402,20 +407,24 @@ export default function StudentResultDetailsPage() {
             </header>
 
             <section aria-label="Ringkasan nilai" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                {onlyPersonality ? <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 sm:p-5">
+                {cpns ? <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
+                    <p className="text-sm font-medium text-blue-700">Skor akumulasi</p>
+                    <p className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-blue-700 tabular-nums">{cpns.score == null ? '—' : formatScore(cpns.score)}<span className="ml-1 text-base font-normal">/ {formatScore(cpns.max_score)}</span></p>
+                    <p className="mt-2 text-xs text-blue-600">{cpns.score == null ? 'Menunggu penilaian' : 'Jumlah poin semua soal'}</p>
+                </div> : onlyPersonality ? <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 sm:p-5">
                     <p className="text-sm font-medium text-indigo-700">{totalOnlyPersonality ? 'Total skor' : 'Total skor kepribadian'}</p>
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-indigo-700 tabular-nums">{details.personalitySummary?.totalScore == null ? '—' : details.personalitySummary.totalScore.toLocaleString('id-ID', { maximumFractionDigits: 2 })}</p>
                     <p className="mt-2 text-xs text-indigo-600">{details.personalitySummary?.totalScore == null ? 'Skor dimensi belum tersedia' : totalOnlyPersonality ? 'Jumlah poin semua soal' : `Total poin dari ${details.personalitySummary.dimensionCount} dimensi`}</p>
                 </div> : (hasPengetahuan || details.answerKeysReleased === false || !hasKepribadian) && <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 sm:p-5">
                     <p className="text-sm font-medium text-blue-700">{attempt.needs_manual_grading ? 'Nilai sementara' : 'Nilai akhir'}</p>
                     <p className="mt-3 text-3xl sm:text-4xl font-semibold tracking-tight text-blue-700 tabular-nums">{gradingPending ? '—' : totalScore.toFixed(2)}</p>
-                    <p className="mt-2 text-xs text-blue-600">{gradingPending ? 'Sedang diproses' : `${scoreLabel} · ${(attempt.score_type || studentScoreType(attempt.exams)) === 'classical' ? 'Skala 0–100' : 'Skala 200–800'}`}</p>
+                    <p className="mt-2 text-xs text-blue-600">{gradingPending ? 'Sedang diproses' : `${scoreLabel} · ${(attempt.score_type || studentScoreType(attempt.exams)) === 'classical' ? 'Skala 0–100' : attempt.score_type === 'accumulation' ? (attempt.score_max ? `Dari maksimal ${attempt.score_max} poin` : 'Jumlah poin') : 'Skala 200–800'}`}</p>
                     {details.personalitySummary?.totalScore != null && <p className="mt-1 text-xs font-semibold text-indigo-700">Skor kepribadian: {details.personalitySummary.totalScore.toLocaleString('id-ID', { maximumFractionDigits: 2 })} poin</p>}
                 </div>}
                 <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                     <p className="text-sm font-medium text-slate-500">{onlyPersonality ? 'Soal kepribadian' : 'Jawaban benar'}</p>
-                    <p className="mt-3 text-3xl sm:text-4xl font-semibold text-slate-900 tabular-nums">{onlyPersonality ? details.personalitySummary?.personalityQuestions : hasPengetahuan ? correctCount : '—'}{!onlyPersonality && hasPengetahuan && <span className="ml-1 text-base font-normal text-slate-400">/ {totalPengetahuanCount}</span>}</p>
-                    <p className="mt-2 text-xs text-slate-500">{onlyPersonality ? 'Jumlah soal dalam ujian' : hasPengetahuan ? `${pendingCount ? `${pendingCount} menunggu koreksi` : 'Soal pengetahuan'}` : 'Belum tersedia'}</p>
+                    <p className="mt-3 text-3xl sm:text-4xl font-semibold text-slate-900 tabular-nums">{onlyPersonality ? details.personalitySummary?.personalityQuestions : hasMarked ? correctCount : '—'}{!onlyPersonality && hasMarked && <span className="ml-1 text-base font-normal text-slate-400">/ {totalPengetahuanCount}</span>}</p>
+                    <p className="mt-2 text-xs text-slate-500">{onlyPersonality ? 'Jumlah soal dalam ujian' : cpns && hasPengetahuan && !hasMarked ? 'TKP dinilai per poin' : hasPengetahuan ? `${pendingCount ? `${pendingCount} menunggu koreksi` : 'Soal pengetahuan'}` : 'Belum tersedia'}</p>
                 </div>
                 {!(onlyPersonality && totalOnlyPersonality) && <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                     <p className="text-sm font-medium text-slate-500">{onlyPersonality ? 'Dimensi dinilai' : 'Akurasi'}</p>
@@ -429,7 +438,7 @@ export default function StudentResultDetailsPage() {
                 </div>
             </section>
 
-            {attempt.pass_result && <PassResultDetail result={attempt.pass_result} />}
+            {cpns ? <CpnsResultDetail result={cpns} /> : attempt.pass_result && <PassResultDetail result={attempt.pass_result} />}
 
             {(gradingPending || attempt.needs_manual_grading) && (
                 <div role="status" className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
@@ -458,9 +467,9 @@ export default function StudentResultDetailsPage() {
             </div>
 
             {section === 'ringkasan' && <div role="tabpanel" id="result-panel-ringkasan" aria-labelledby="result-tab-ringkasan" className="space-y-5">
-                {hasPengetahuan && <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                {hasMarked && <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
                     <h2 className="font-semibold text-slate-900">Ringkasan jawaban</h2>
-                    <p className="mt-1 text-sm text-slate-500">Hasil jawaban pengetahuan pada ujian ini.</p>
+                    <p className="mt-1 text-sm text-slate-500">{totalPengetahuanCount < pengetahuanAnswers.length ? 'Hasil jawaban TWK dan TIU. Soal TKP dinilai per poin, tanpa benar atau salah.' : 'Hasil jawaban pengetahuan pada ujian ini.'}</p>
                     <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
                         {[{ count: correctCount, color: 'bg-emerald-500' }, { count: incorrectCount, color: 'bg-rose-400' }, { count: unansweredCount, color: 'bg-slate-300' }, { count: pendingCount, color: 'bg-amber-400' }].map(item =>
                             <div key={item.color} className={item.color} style={{ width: `${item.count / totalPengetahuanCount * 100}%` }} />)}

@@ -1,6 +1,7 @@
 "use client";
 import { alertDialog, confirmDialog } from '@/lib/confirm-dialog';
 import { AttemptGradingDetails,getAttemptDetailsForGrading,parseEssaySubmission,submitEssayGrades } from '@/lib/api/teachers';
+import { essayGradesToSubmit,initialEssayGrades,parseEssayGrade,type EssayGrades } from '@/lib/essay-grades';
 import { formatStudentName } from '@/lib/monitoring-health';
 import { attachmentLabel,safeExternalUrl } from '@/lib/safe-url';
 import { ArrowLeft,ChevronLeft,ChevronRight,FileText,GraduationCap,Loader2,MessageSquare,Save,User } from 'lucide-react';
@@ -15,7 +16,7 @@ export default function AssignmentReviewerPage() {
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
     const [details, setDetails] = useState<AttemptGradingDetails | null>(null);
-    const [grades, setGrades] = useState<Record<string, number>>({});
+    const [grades, setGrades] = useState<EssayGrades>({});
     const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
 
     useEffect(() => {
@@ -31,11 +32,7 @@ export default function AssignmentReviewerPage() {
                 // If there are answers with files, prioritize them. Otherwise just use all essays.
                 const relevantAnswers = answersWithFiles.length > 0 ? answersWithFiles : data.essayAnswers;
                 setDetails({ ...data, essayAnswers: relevantAnswers });
-                const initialGrades: Record<string, number> = {};
-                relevantAnswers.forEach((a) => {
-                    initialGrades[a.id] = a.score || 0;
-                });
-                setGrades(initialGrades);
+                setGrades(initialEssayGrades(relevantAnswers));
             }
             setLoading(false);
         }
@@ -45,11 +42,16 @@ export default function AssignmentReviewerPage() {
     const handleGradeChange = (answerId: string, val: string) => {
         setGrades(prev => ({
             ...prev,
-            [answerId]: parseFloat(val) || 0
+            [answerId]: parseEssayGrade(val)
         }));
     };
 
     const handleSave = async () => {
+        const toSubmit = essayGradesToSubmit(grades, details?.essayAnswers || []);
+        if (toSubmit.error !== undefined) {
+            await alertDialog({ title: 'Nilai Belum Lengkap', text: toSubmit.error, variant: 'danger' });
+            return;
+        }
         if (!await confirmDialog({
             title: 'Simpan Nilai Tugas?',
             text: 'Simpan nilai? Ujian akan diselesaikan secara sistem jika semua soal telah ternilai.',
@@ -57,7 +59,7 @@ export default function AssignmentReviewerPage() {
             confirmText: 'Ya, Simpan Nilai',
         })) return;
         setSubmitting(true);
-        const res = await submitEssayGrades(attemptId, grades);
+        const res = await submitEssayGrades(attemptId, toSubmit.grades);
         if (res.success) {
             await alertDialog({ title: 'Berhasil', text: 'Berhasil menyimpan nilai!', variant: 'success' });
             router.push('/dashboard/guru/grading');
@@ -263,11 +265,8 @@ export default function AssignmentReviewerPage() {
                                             min="0"
                                             max={maxScore}
                                             step="0.5"
-                                            value={isNaN(grades[currentAnswer.id]) ? '' : grades[currentAnswer.id]}
-                                            onChange={(e) => {
-                                                const val = parseFloat(e.target.value);
-                                                handleGradeChange(currentAnswer.id, isNaN(val) ? '0' : val.toString());
-                                            }}
+                                            value={grades[currentAnswer.id] ?? ''}
+                                            onChange={(e) => handleGradeChange(currentAnswer.id, e.target.value)}
                                             className="w-full bg-slate-900 border-2 border-slate-700 rounded-xl px-4 py-4 text-3xl font-black text-white text-center outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/20 transition-all"
                                         />
                                     </div>
@@ -281,7 +280,7 @@ export default function AssignmentReviewerPage() {
                                         min="0" 
                                         max={maxScore} 
                                         step="0.5"
-                                        value={isNaN(grades[currentAnswer.id]) ? 0 : grades[currentAnswer.id]}
+                                        value={grades[currentAnswer.id] || 0}
                                         onChange={(e) => {
                                             handleGradeChange(currentAnswer.id, e.target.value);
                                         }}

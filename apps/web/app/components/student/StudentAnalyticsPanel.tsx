@@ -183,7 +183,9 @@ export default function StudentAnalyticsPanel() {
     const { overview, subjectPerformance, difficultyPerformance, strengthsWeaknesses, studyHabits, performanceTrend } = (analytics.scoringModels?.find(model => model.scoreType === selectedModel)?.analytics || analytics);
     // Nilai IRT dilaporkan pada skala 200–800 (500 + 100θ), tanpa satuan persen.
     const irtScores = overview.scoreType?.startsWith('irt_') === true;
-    const scoreUnit = irtScores ? '' : '%';
+    // Akumulasi Skor adalah jumlah poin tanpa batas 100, juga tanpa satuan persen.
+    const pointScores = overview.scoreType === 'accumulation';
+    const scoreUnit = irtScores || pointScores ? '' : '%';
 
     // Chart data: Performance Trend
     const trendChartData = {
@@ -222,9 +224,9 @@ export default function StudentAnalyticsPanel() {
             y: {
                 beginAtZero: !irtScores,
                 min: irtScores ? 200 : undefined,
-                max: irtScores ? 800 : 105,
+                max: irtScores ? 800 : pointScores ? undefined : 105,
                 grid: { color: 'rgba(0,0,0,0.03)' },
-                ticks: { stepSize: irtScores ? 100 : 10, font: { family: chartFontFamily }, callback: (value) => irtScores ? `${value}` : Number(value) <= 100 ? `${value}%` : '' }
+                ticks: { stepSize: irtScores ? 100 : pointScores ? undefined : 10, font: { family: chartFontFamily }, callback: (value) => irtScores || pointScores ? `${value}` : Number(value) <= 100 ? `${value}%` : '' }
             },
             x: {
                 ticks: { font: { family: chartFontFamily } },
@@ -265,7 +267,7 @@ export default function StudentAnalyticsPanel() {
             y: {
                 beginAtZero: !irtScores,
                 min: irtScores ? 200 : undefined,
-                max: irtScores ? 800 : 100,
+                max: irtScores ? 800 : pointScores ? undefined : 100,
                 grid: { color: 'rgba(0,0,0,0.03)' },
                 ticks: { font: { family: chartFontFamily }, callback: (value) => `${value}${scoreUnit}` },
             },
@@ -468,7 +470,7 @@ export default function StudentAnalyticsPanel() {
                                     return (
                                         <tr key={subject.subjectId} className="hover:bg-slate-50/50 transition-colors">
                                             <td className="px-6 py-4">
-                                                <span className="font-semibold text-slate-800">{subject.subjectName}</span><span className="block text-xs text-slate-400">{subject.subjectId.endsWith(':classical') ? 'Klasikal' : 'IRT'}</span>
+                                                <span className="font-semibold text-slate-800">{subject.subjectName}</span><span className="block text-xs text-slate-400">{subject.subjectId.endsWith(':classical') ? 'Klasikal' : subject.subjectId.endsWith(':accumulation') ? 'Akumulasi Skor' : 'IRT'}</span>
                                             </td>
                                             <td className="px-6 py-4 text-center text-slate-600 tabular-nums tracking-tight font-medium text-sm">{subject.totalExams}</td>
                                             <td className="px-6 py-4 text-center">

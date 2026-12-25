@@ -11,6 +11,7 @@ import '@/app/components/monitoring/attempt-answer-review.css';
 import { isAnswerUnanswered, matchesAnswerOutcome, summarizeAnswerOutcomes, type AnswerOutcomeFilter, isPsychometricType, psychometricPoints } from '@/lib/answer-stats';
 import { AttemptFullDetails,getAttemptFullDetailsAction } from '@/lib/api/proctor';
 import { submitEssayGrades } from '@/lib/api/teachers';
+import { essayGradesToSubmit,initialEssayGrades,parseEssayGrade,type EssayGrades } from '@/lib/essay-grades';
 import { useMemoryState } from '@/lib/useMemoryState';
 import { formatStudentName } from '@/lib/monitoring-health';
 import { securityViolationLabel } from '@/lib/security-violations';
@@ -48,6 +49,11 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
     paired_comparison: 'PC',
 };
 
+/** Esai yang dijawab siswa; hanya ini yang punya kolom nilai di halaman ini. */
+function gradableEssays(answers: AttemptFullDetails['answers']) {
+    return answers.filter(a => !isAnswerUnanswered(a) && a.bank_questions?.type && ['essay', 'esay', 'uraian'].includes(a.bank_questions.type));
+}
+
 export default function AttemptAnalyticsPage() {
     const params = useParams();
     const router = useRouter();
@@ -59,7 +65,7 @@ export default function AttemptAnalyticsPage() {
     const [loading, setLoading] = useMemoryState(`admin_monitoring_${attemptId}_loading`, true);
     const [submitting, setSubmitting] = useState(false);
     const [data, setData] = useMemoryState<AttemptFullDetails | null>(`admin_monitoring_${attemptId}_data`, null);
-    const [grades, setGrades] = useState<Record<string, number>>({});
+    const [grades, setGrades] = useState<EssayGrades>({});
     const [questionSearch, setQuestionSearch] = useState('');
     const [answerFilter, setAnswerFilter] = useState<AnswerOutcomeFilter>('all');
     const [activeTab, setActiveTab] = useState<'questions' | 'security'>('questions');
@@ -70,13 +76,7 @@ export default function AttemptAnalyticsPage() {
             const res = await getAttemptFullDetailsAction(attemptId);
             if (res) {
                 setData(res);
-                const initialGrades: Record<string, number> = {};
-                res.answers.forEach((a) => {
-                    if (!isAnswerUnanswered(a) && a.bank_questions?.type && ['essay', 'esay', 'uraian'].includes(a.bank_questions.type)) {
-                        initialGrades[a.id] = a.score || 0;
-                    }
-                });
-                setGrades(initialGrades);
+                setGrades(initialEssayGrades(gradableEssays(res.answers)));
             }
             setLoading(false);
         }
@@ -86,11 +86,16 @@ export default function AttemptAnalyticsPage() {
     const handleGradeChange = (answerId: string, val: string) => {
         setGrades(prev => ({
             ...prev,
-            [answerId]: parseFloat(val) || 0
+            [answerId]: parseEssayGrade(val)
         }));
     };
 
     const handleSave = async () => {
+        const toSubmit = essayGradesToSubmit(grades, gradableEssays(data?.answers || []));
+        if (toSubmit.error !== undefined) {
+            void notify(toSubmit.error);
+            return;
+        }
         if (!await confirmDialog({
             title: 'Simpan Perubahan Nilai?',
             text: 'Simpan perubahan nilai? Total nilai akhir akan dihitung kembali.',
@@ -98,7 +103,7 @@ export default function AttemptAnalyticsPage() {
             confirmText: 'Ya, Simpan Nilai',
         })) return;
         setSubmitting(true);
-        const res = await submitEssayGrades(attemptId, grades);
+        const res = await submitEssayGrades(attemptId, toSubmit.grades);
         if (res.success) {
             await alertDialog({ title: 'Berhasil', text: 'Berhasil menyimpan nilai!', variant: 'success' });
             // Reload data
@@ -328,7 +333,7 @@ export default function AttemptAnalyticsPage() {
                                                     <div className="flex items-center gap-2">
                                                         <span className="text-xs font-semibold text-slate-500">Points:</span>
                                                         <span className={`text-lg font-bold ${unanswered ? 'text-slate-400' : psychometric ? 'text-indigo-600' : pending ? 'text-[#030C4D]' : answer.is_correct ? 'text-emerald-600' : ((answer.score ?? 0) > 0 ? 'text-amber-500' : (isEssay ? 'text-[#030C4D]' : 'text-red-500'))}`}>
-                                                            {unanswered ? '—' : psychometric ? (dimensionPoints == null ? 'Poin dimensi' : `${dimensionPoints} poin dimensi`) : pending ? 'Menunggu nilai' : isEssay ? (Number(grades[answer.id]) || answer.score || 0) : (answer.score ?? (answer.is_correct ? q.score_default : 0))}
+                                                            {unanswered ? '—' : psychometric ? (dimensionPoints == null ? 'Poin dimensi' : `${dimensionPoints} poin dimensi`) : pending ? 'Menunggu nilai' : isEssay ? ((grades[answer.id] ?? '') === '' ? '—' : grades[answer.id]) : (answer.score ?? (answer.is_correct ? q.score_default : 0))}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -363,7 +368,7 @@ export default function AttemptAnalyticsPage() {
                                                                 min="0"
                                                                 max={q.score_default || 1}
                                                                 step="0.5"
-                                                                value={grades[answer.id] === undefined ? 0 : grades[answer.id]}
+                                                                value={grades[answer.id] ?? ''}
                                                                 onChange={(e) => handleGradeChange(answer.id, e.target.value)}
                                                                 className="w-16 bg-white border border-slate-300 focus:border-[#030C4D] rounded px-2 py-1.5 text-center text-sm font-bold text-slate-800 outline-none"
                                                             />

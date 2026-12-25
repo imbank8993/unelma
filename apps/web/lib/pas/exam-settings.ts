@@ -2,7 +2,7 @@
  * Pengaturan ujian folder ASAS/ASAT/AM (cermin `apps/api/src/common/pas-exam-settings.ts`).
  * Bawaan folder berlaku untuk semua bank soal; satu bank soal dapat menimpa sebagian bidang.
  */
-export type PASScoringModel = 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl';
+export type PASScoringModel = 'classical' | 'irt_1pl' | 'irt_2pl' | 'irt_3pl' | 'accumulation';
 /** Aturan skor Benar-Salah, Kategorisasi, dan Menjodohkan (cermin `apps/api/src/common/complex-scoring.ts`). */
 export type PASComplexScoringRule = 'official' | 'proportional';
 
@@ -93,6 +93,8 @@ export const SCORING_CHOICES: Array<{ value: PASScoringModel; label: string; sho
         hint: 'nilai memperhitungkan tingkat kesukaran dan daya beda soal, dilaporkan pada skala 200–800. Memerlukan jumlah peserta yang cukup banyak agar hasilnya stabil.' },
     { value: 'irt_3pl', label: 'IRT 3PL', short: 'IRT 3PL',
         hint: 'nilai memperhitungkan tingkat kesukaran, daya beda, dan peluang menebak, dilaporkan pada skala 200–800. Memerlukan peserta paling banyak di antara model IRT.' },
+    { value: 'accumulation', label: 'Akumulasi Skor', short: 'Akumulasi',
+        hint: 'nilai adalah jumlah skor yang diatur di bank soal (mis. TWK/TIU 5 per soal benar, TKP sesuai bobot opsi), tanpa diubah ke skala 0–100.' },
 ];
 
 export const COMPLEX_SCORING_CHOICES: Array<{ value: PASComplexScoringRule; label: string; short: string; hint: string }> = [

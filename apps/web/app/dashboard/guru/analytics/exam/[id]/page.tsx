@@ -30,6 +30,7 @@ import {
   type QuestionResponseDetail,
 } from '@/lib/api/analytics';
 import { useMemoryState } from '@/lib/useMemoryState';
+import { selectedStudentScore, usesAccumulationScoring } from '@acca-cbt/shared';
 import dynamic from 'next/dynamic';
 
 import { InlineSelect } from '@/components/ui/InlineSelect';
@@ -130,11 +131,13 @@ export default function ExamResultsDetailPage() {
       
       const data = await getExamExportData(examId);
       
+      const accumulation = usesAccumulationScoring(data.exam.scoring_type);
       // Build Sheet 1: Overview
       const overviewData = data.attempts.map((attempt) => ({
         'Nama Siswa': attempt.profiles?.full_name || 'Tanpa Nama',
         'Email': attempt.profiles?.email || '-',
         'Skor Total': attempt.total_score || 0,
+        ...(accumulation ? { 'Akumulasi Skor': selectedStudentScore(attempt, { scoring_type: 'accumulation' }) ?? 'Menunggu penilaian' } : {}),
         'Waktu Mulai': new Date(attempt.started_at).toLocaleString('id-ID'),
         'Waktu Selesai': attempt.finished_at ? new Date(attempt.finished_at).toLocaleString('id-ID') : '-',
         'Durasi (Menit)': attempt.finished_at && attempt.started_at 

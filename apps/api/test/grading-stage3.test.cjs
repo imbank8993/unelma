@@ -15,7 +15,7 @@ function fixture(manualScore = 8, manualCorrect = true) {
             { exam_id: 'exam', order_number: 1, question_snapshot: { id: 'essay', type: 'essay', score_default: 10 } },
             { exam_id: 'exam', order_number: 2, question_snapshot: { id: 'mcq', type: 'mcq', score_default: 10 } },
         ],
-        cbt_answers: [{ id: 'essay-answer', question_id: 'essay', attempt_id: 'attempt', score: manualScore, is_correct: manualCorrect, metadata: { feedback: 'Keep this' } },
+        cbt_answers: [{ id: 'essay-answer', question_id: 'essay', attempt_id: 'attempt', essay_answer: 'jawaban', score: manualScore, is_correct: manualCorrect, metadata: { feedback: 'Keep this' } },
             { id: 'mcq-answer', question_id: 'mcq', attempt_id: 'attempt', score: 0, selected_option_id: 'b' }],
     });
     const scoring = { post: async (_, { items }) => ({

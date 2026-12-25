@@ -6,12 +6,14 @@ import {
     Logger,
     NotFoundException,
 } from '@nestjs/common';
-import type { AuthUser } from '@acca-cbt/shared';
+import { hasStoredAnswer, type AuthUser } from '@acca-cbt/shared';
 import { insertIdempotently } from '../common/idempotent-create';
 import { AuthUsersRepository } from '../auth/auth-users.repository';
 import { AuthorizationService } from '../auth/authorization.service';
 import { loadFrozenExamQuestions } from '../common/exam-question-snapshots';
 import { isSemesterAssessmentExam } from '../common/exam-types';
+import { accumulatedScoreMetadata } from '../common/accumulated-score';
+import { essayAwaitsGrade } from '../common/answer-storage';
 import { isScoreExcluded } from '../common/score-exclusion';
 import { DbService } from '../prisma/prisma-db-adapter';
 import { GradingService } from '../grading/grading.service';
@@ -281,9 +283,12 @@ export class TeachersService {
 
         const questions = await loadFrozenExamQuestions(this.db, examId);
         if (questions.length === 0) throw new BadRequestException('Bank soal ujian tidak ditemukan.');
+        const { data: exam, error: examError } = await this.db.from('cbt_exams')
+            .select('exam_type').eq('id', examId).maybeSingle();
+        if (examError) throw new BadRequestException('Data ujian belum dapat dibaca. Coba lagi.');
         const questionMap = new Map<string, any>(questions.map(q => [q.id, q]));
         const { data: ownedAnswers, error: answersError } = await this.db.from('cbt_answers')
-            .select('id, question_id').eq('attempt_id', attemptId).in('id', Object.keys(grades));
+            .select('id, question_id, selected_option_id, essay_answer').eq('attempt_id', attemptId).in('id', Object.keys(grades));
         if (answersError) throw new BadRequestException(answersError.message);
         const answerMap = new Map<string, any>(((ownedAnswers as any[]) || []).map(a => [a.id, a]));
         // Validate the complete request before the first mutation.
@@ -324,7 +329,8 @@ export class TeachersService {
             for (const [answerId, score] of Object.entries(grades)) {
                 const { data: updated, error } = await db
                     .from('cbt_answers')
-                    .update({ score, is_correct: score > 0 })
+                    // Nilai 0 pada esai kosong tidak dikunci: jawaban susulannya tetap perlu dinilai.
+                    .update({ score, is_correct: score > 0 || (hasStoredAnswer(answerMap.get(answerId)) ? false : null) })
                     .eq('id', answerId).eq('attempt_id', attemptId).select('id').maybeSingle();
                 if (error || !updated) {
                     throw new BadRequestException('Nilai jawaban gagal disimpan. Coba lagi.');
@@ -333,7 +339,7 @@ export class TeachersService {
 
             const { data: allAnswers, error: allAnswersError } = await db
                 .from('cbt_answers')
-                .select('question_id, score, is_correct')
+                .select('question_id, score, is_correct, selected_option_id, essay_answer')
                 .eq('attempt_id', attemptId);
             if (allAnswersError) throw new BadRequestException(allAnswersError.message);
 
@@ -343,15 +349,17 @@ export class TeachersService {
                 0,
             );
             const pending = academicQuestions.filter(q => ESSAY_TYPES.includes(q.type)).some(q =>
-                !((allAnswers as any[]) || []).some(a => a.question_id === q.id &&
-                    typeof a.score === 'number' && a.is_correct !== null && a.is_correct !== undefined),
+                ((allAnswers as any[]) || []).some(a => a.question_id === q.id && essayAwaitsGrade(a)),
             );
 
             const score = maxScore > 0 ? (total / maxScore) * 100 : 0;
             const { error: totalError } = await db
                 .from('cbt_exam_attempts')
                 .update({ total_score: score, needs_manual_grading: pending,
-                    metadata: { ...(current.metadata || {}), base_score: score, relative_scoring_pending: true } })
+                    metadata: { ...(current.metadata || {}), base_score: score,
+                        // Hanya kuis yang masih menunggu nilai relatif setelah esai dinilai.
+                        relative_scoring_pending: exam?.exam_type === 'quiz',
+                        ...accumulatedScoreMetadata(questions, allAnswers || []) } })
                 .eq('id', attemptId);
             if (totalError) throw new BadRequestException(totalError.message);
             return score;

@@ -7,8 +7,9 @@ import {
     NotFoundException,
     ServiceUnavailableException,
 } from '@nestjs/common';
-import { studentScoreType, type AuthUser } from '@acca-cbt/shared';
-import { isEssayType, toAnswerColumns, usesTextColumn } from '../common/answer-storage';
+import { hasStoredAnswer, studentScoreType, type AuthUser } from '@acca-cbt/shared';
+import { accumulatedScoreMetadata } from '../common/accumulated-score';
+import { essayAwaitsGrade, isEssayType, toAnswerColumns, usesTextColumn } from '../common/answer-storage';
 import { examDeadline, hasActiveSubmitIntent } from '../common/exam-deadline';
 import { connectionLostAtClose } from '../common/exam-monitoring';
 import { RELEASED_DEVICE_MESSAGE, deviceSummary, holderSummary, isReleasedDevice, type DeviceContext } from '../common/device-context';
@@ -880,7 +881,7 @@ export class ExamAttemptsService {
         // The caller holds the attempt row lock, so version checks and writes
         // are serialized across autosave, bulk retry, beacon and submit.
         const { data: saved, error: readError } = await db.from('cbt_answers')
-            .select('question_id, selected_option_id, essay_answer, is_doubtful, metadata')
+            .select('question_id, selected_option_id, essay_answer, is_doubtful, is_correct, metadata')
             .eq('attempt_id', attemptId);
         if (readError) {
             this.logger.error(
@@ -925,9 +926,20 @@ export class ExamAttemptsService {
             rows.set(answer.questionId, row);
         }
         if (!rows.size) return { rejected, superseded };
+        // Jawaban susulan untuk soal yang tadinya kosong tetapi sudah diberi nilai 0:
+        // penanda "sudah dinilai" dilepas supaya jawabannya dinilai.
+        const reopened = [...rows.values()].filter(row => {
+            const previous = existing.get(row.question_id);
+            return typeof previous?.is_correct === 'boolean' && !hasStoredAnswer(previous) && hasStoredAnswer(row);
+        }).map(row => row.question_id);
         const { error } = await db.from('cbt_answers').upsert([...rows.values()],
             { onConflict: 'attempt_id, question_id' });
         if (error) throw new BadRequestException(error.message);
+        if (reopened.length) {
+            const { error: reopenError } = await db.from('cbt_answers').update({ score: 0, is_correct: null })
+                .eq('attempt_id', attemptId).in('question_id', reopened);
+            if (reopenError) throw new BadRequestException(reopenError.message);
+        }
         return { rejected, superseded };
     }
 
@@ -1568,7 +1580,8 @@ export class ExamAttemptsService {
                         total_score: graded.scaledScore,
                         needs_manual_grading: graded.needsManualGrading || exam.exam_type === 'assignment',
                         metadata: { ...(current.metadata || {}), dimension_scores: graded.dimensionScores,
-                            base_score: graded.scaledScore, relative_scoring_pending: exam.exam_type === 'quiz' },
+                            base_score: graded.scaledScore, relative_scoring_pending: exam.exam_type === 'quiz',
+                            ...accumulatedScoreMetadata(graded.questions, graded.rows) },
                     }).eq('id', attempt.id);
                     if (updateError) throw new BadRequestException('Hasil penilaian belum dapat disimpan.');
                     committed.score = graded.scaledScore;
@@ -1653,7 +1666,9 @@ export class ExamAttemptsService {
             questions,
             scaledScore: result.scaled_score,
             dimensionScores: result.dimension_scores || {},
-            needsManualGrading: result.needs_manual_grading,
+            // Esai yang tidak dijawab bernilai 0 dan tidak menahan nilai akhir.
+            needsManualGrading: result.needs_manual_grading && questions.some(question => isEssayType(question.type) &&
+                !isScoreExcluded(question) && essayAwaitsGrade(rows.find(row => row.question_id === question.id))),
             rows,
         };
     }

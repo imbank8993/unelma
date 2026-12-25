@@ -1,4 +1,5 @@
 import { examPassStatuses, publicPassResult, type ExamPassResult } from '../common/exam-pass-status';
+import { asAccumulationAttempt, cpnsPersonalityQuestionIds, cpnsResults } from '../common/cpns-result';
 import { examTypeRule } from '../common/exam-type-catalog';
 import { assertAnswerKeysReleased } from '../common/answer-key-release';
 import { withQuestionTopics } from '../common/exam-question-topics';
@@ -461,7 +462,10 @@ export class StudentsService {
         const rows = (data as any[]) || [];
         const attemptOrder = finishedAttemptOrder(rows);
         const passResults = await this.studentPassResults(rows);
-        return rows.map(row => ({
+        const cpns = await cpnsResults(this.db, rows);
+        // Ujian CPNS memakai satu status saja: passing grade per subtes di `cpns_result`.
+        for (const id of cpns.keys()) passResults.delete(id);
+        return rows.map(row => asAccumulationAttempt(row, cpns.get(row.id))).map(row => ({
             id: row.id, finished_at: row.finished_at, status: row.status, needs_manual_grading: row.needs_manual_grading,
             // Ujian berbayar dapat dikerjakan ulang: semua pengerjaan tetap tampil
             // sebagai riwayat, tetapi hanya yang terakhir menjadi nilai resmi.
@@ -470,6 +474,7 @@ export class StudentsService {
             exams: row.exams ? { title: row.exams.title, duration_minutes: row.exams.duration_minutes,
                 show_results: row.exams.show_results, scoring_type: row.exams.scoring_type } : null,
             pass_result: publicPassResult(passResults.get(row.id)),
+            cpns_result: cpns.get(row.id) || null,
         }));
     }
 
@@ -530,20 +535,23 @@ export class StudentsService {
     async getAttemptDetails(user: AuthUser, attemptId: string) {
         const row = await this.readReviewableAttempt(user, attemptId);
 
-        const passResult = publicPassResult((await examPassStatuses(this.db, row.exams, [row])).get(row.id));
+        const cpnsResult = (await cpnsResults(this.db, [row])).get(row.id) || null;
+        const shown = asAccumulationAttempt(row, cpnsResult || undefined);
+        const passResult = cpnsResult ? null : publicPassResult((await examPassStatuses(this.db, row.exams, [row])).get(row.id));
         // Classification and aggregate scores are results, independent of discussion release.
         const questionVersion = await readExamQuestionVersion(this.db, row.exams.id);
         const personalitySummary = personalityResultSummary(questionVersion, row.metadata, row.total_score != null);
         // Never return exam configuration or submission metadata in a score summary.
         const publicAttempt = {
             pass_result: passResult,
-            id: row.id, ...publicStudentScores(row, row.exams),
+            cpns_result: cpnsResult,
+            id: row.id, ...publicStudentScores(shown, shown.exams),
             status: row.status, needs_manual_grading: row.needs_manual_grading,
             started_at: row.started_at, finished_at: row.finished_at,
             personal_end_time: row.personal_end_time,
             metadata: { dimension_scores: row.metadata?.dimension_scores || {} },
             exams: { id: row.exams.id, title: row.exams.title, show_results: true,
-                question_bank_id: row.exams.question_bank_id, scoring_type: row.exams.scoring_type,
+                question_bank_id: row.exams.question_bank_id, scoring_type: shown.exams.scoring_type,
                 exam_type: row.exams.exam_type ?? null },
         };
         const bankId = row.exams?.question_bank_id;
@@ -574,6 +582,8 @@ export class StudentsService {
         // Bank edits must not change the keys shown for an existing exam snapshot.
         const questions = await withQuestionTopics(this.db, questionVersion);
         const answersByQuestion = new Map(((answers as any[]) || []).map(answer => [answer.question_id, answer]));
+        // TKP dinilai per poin: tidak ikut hitungan benar/salah.
+        const pointsOnly = cpnsResult ? cpnsPersonalityQuestionIds(row.exams, questions) : new Set<string>();
         const explanations = await this.loadExplanations(questions.map((question: any) => question.id));
 
         return {
@@ -581,7 +591,7 @@ export class StudentsService {
             answerKeysReleased: true,
             answerKeysMessage: null,
             personalitySummary,
-            topicAnalysis: buildTopicAnalysis(questions, [attemptId], ((answers as any[]) || []).map(answer => ({
+            topicAnalysis: buildTopicAnalysis(questions.filter(question => !pointsOnly.has(question.id)), [attemptId], ((answers as any[]) || []).map(answer => ({
                 participantId: attemptId, questionId: answer.question_id,
                 answered: hasStoredAnswer(answer), isCorrect: answer.is_correct,
             }))),
@@ -596,6 +606,7 @@ export class StudentsService {
                     essayAnswer: answer?.essay_answer ?? null,
                     isCorrect: answer ? answer.is_correct : false,
                     score: answer?.score ?? 0,
+                    ...(pointsOnly.has(question.id) ? { pointsOnly: true } : {}),
                     question: {
                         id: question.id, topic: question.topic, question_text: question.question_text,
                         type: question.type, score_default: question.score_default,

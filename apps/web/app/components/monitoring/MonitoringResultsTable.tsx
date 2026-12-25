@@ -19,6 +19,9 @@ function getAttemptResultFacts(att: ExamAttemptRecord) {
     const warningCount = att.warning_count ?? 0;
     const scoreModels = monitoringScoreModels(att);
     const classicalModel = scoreModels.find(model => model.type === 'classical');
+    // Daftar peserta tidak memuat `exams`; metode ujian ditandai lewat `uses_accumulation`.
+    const accumulationModel = isUnstarted || !att.uses_accumulation ? undefined
+        : monitoringScoreModels({ ...att, exams: { scoring_type: 'accumulation' } as ExamAttemptRecord['exams'] }).find(model => model.type === 'accumulation');
     const score = isUnstarted ? null : classicalModel?.score ?? null;
     const answered = savedAnswerCount(att);
     const total = typeof att.total_questions === 'number' && Number.isSafeInteger(att.total_questions) && att.total_questions >= 0
@@ -52,6 +55,7 @@ function getAttemptResultFacts(att: ExamAttemptRecord) {
         warningCount,
         scoreModels,
         classicalModel,
+        accumulationModel,
         score,
         answered,
         total,
@@ -98,6 +102,7 @@ export function MonitoringResultsTable({ attempts, hasAnyAttempts, onViewDetails
                         warningCount,
                         scoreModels,
                         classicalModel,
+                        accumulationModel,
                         score,
                         answered,
                         total,
@@ -135,6 +140,7 @@ export function MonitoringResultsTable({ attempts, hasAnyAttempts, onViewDetails
                             </td>
                             <td className={`p-3 w-[115px] sm:w-auto sm:px-4 sm:py-3 sm:text-right font-semibold tabular-nums ${getScoreColorClass(score)}`}>
                                 <div>{score === null ? isUnstarted ? '—' : classicalModel?.pendingLabel ?? 'Menunggu nilai' : score.toFixed(2)}</div>
+                                {accumulationModel && accumulationModel.score !== null && <div className="mt-0.5 text-[11px] font-semibold text-slate-700">Akumulasi {accumulationModel.score}{accumulationModel.max !== null && `/${accumulationModel.max}`}</div>}
                                 {!isUnstarted && att.pass_result && (
                                     <div className="mt-1 flex flex-col items-start gap-0.5 sm:items-end" title={passResultSummary(att.pass_result) || undefined}>
                                         <PassResultBadge result={att.pass_result} />
@@ -251,6 +257,15 @@ export function MonitoringResultsTable({ attempts, hasAnyAttempts, onViewDetails
                         </dl>
 
                         <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white px-3.5 py-1">
+                            {selectedFacts.accumulationModel && (
+                                <div className="flex items-center justify-between gap-4 py-2.5">
+                                    <dt className="text-slate-500">Akumulasi Skor</dt>
+                                    <dd className="font-semibold tabular-nums text-slate-800">
+                                        {selectedFacts.accumulationModel.score === null ? selectedFacts.accumulationModel.pendingLabel
+                                            : `${selectedFacts.accumulationModel.score}${selectedFacts.accumulationModel.max === null ? '' : ` / ${selectedFacts.accumulationModel.max}`} poin`}
+                                    </dd>
+                                </div>
+                            )}
                             <div className="flex items-center justify-between gap-4 py-2.5">
                                 <dt className="text-slate-500">Status Pengerjaan</dt>
                                 <dd>

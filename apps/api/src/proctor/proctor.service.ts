@@ -100,12 +100,15 @@ export class ProctorService {
                             THEN a.finished_at - a.started_at END AS working_duration,
                        CASE WHEN a.needs_manual_grading IS TRUE THEN NULL
                             WHEN chosen.score_type = 'classical' THEN a.total_score
+                            WHEN chosen.score_type = 'accumulation' THEN
+                                CASE WHEN a.total_score IS NOT NULL THEN (a.metadata->>'accumulated_score')::numeric END
                             WHEN a.metadata->>'irt_score_scale' IS DISTINCT FROM 'theta' THEN NULL
                             ELSE COALESCE((a.detailed_scores->>chosen.score_type)::numeric,
                                 CASE WHEN chosen.score_type = defaults.score_type THEN a.score_irt END) END AS ranking_score,
                        CASE WHEN chosen.score_type = 'irt_3pl' THEN 'IRT 3PL'
                             WHEN chosen.score_type = 'irt_2pl' THEN 'IRT 2PL'
                             WHEN chosen.score_type = 'irt_1pl' THEN 'IRT 1PL'
+                            WHEN chosen.score_type = 'accumulation' THEN 'Akumulasi Skor'
                             ELSE 'Klasikal' END AS score_label
                   FROM public.cbt_exam_attempts a
                   JOIN public.cbt_exams e ON e.id = a.exam_id
@@ -113,10 +116,11 @@ export class ProctorService {
                     WHEN e.scoring_type LIKE '%irt_3pl%' THEN 'irt_3pl'
                     WHEN e.scoring_type LIKE '%irt_2pl%' THEN 'irt_2pl'
                     WHEN e.scoring_type LIKE '%irt_1pl%' THEN 'irt_1pl'
+                    WHEN e.scoring_type LIKE '%accumulation%' THEN 'accumulation'
                     ELSE 'classical' END AS score_type) defaults
                   CROSS JOIN LATERAL (SELECT CASE
                     WHEN e.metadata->>'student_score_type' = 'classical' THEN 'classical'
-                    WHEN e.metadata->>'student_score_type' IN ('irt_1pl','irt_2pl','irt_3pl')
+                    WHEN e.metadata->>'student_score_type' IN ('irt_1pl','irt_2pl','irt_3pl','accumulation')
                       AND e.scoring_type LIKE '%' || (e.metadata->>'student_score_type') || '%'
                     THEN e.metadata->>'student_score_type' ELSE defaults.score_type END AS score_type) chosen
                  WHERE e.organization_id = $1::uuid

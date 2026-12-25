@@ -12,6 +12,7 @@ import {
 import { getGuruOrganization } from '@/lib/api/teachers';
 import { formatStudentName } from '@/lib/monitoring-health';
 import { getSessionUser } from '@/lib/session';
+import { selectedStudentScore, usesAccumulationScoring } from '@acca-cbt/shared';
 import { useMemoryState } from '@/lib/useMemoryState';
 import { AnimatePresence,motion } from 'framer-motion';
 import { AlertTriangle,BarChart3,Calculator,FileSpreadsheet,Loader2,RefreshCw,Users } from 'lucide-react';
@@ -142,11 +143,13 @@ function GradingContent() {
         if (!attempts || attempts.length === 0) return void notify('Tidak ada data untuk diekspor');
         const XLSX = await import('xlsx');
 
+        const accumulation = usesAccumulationScoring(exams.find(exam => exam.id === selectedExamId)?.scoring_type);
         const dataToExport = attempts.map(a => ({
             'Nama Siswa': a.profiles?.full_name || '-',
             'Email': a.profiles?.email || '-',
             'Status': a.status === 'submitted' ? 'Selesai' : a.status,
             'Nilai Akhir': Number(a.total_score).toFixed(2),
+            ...(accumulation ? { 'Akumulasi Skor': selectedStudentScore(a, { scoring_type: 'accumulation' }) ?? 'Menunggu penilaian' } : {}),
             'Waktu Mulai': a.started_at ? new Date(a.started_at).toLocaleString('id-ID') : '-',
             'Waktu Selesai': a.finished_at ? new Date(a.finished_at).toLocaleString('id-ID') : '-'
         }));

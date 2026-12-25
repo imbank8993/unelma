@@ -83,7 +83,7 @@ export interface QuestionResponseDetail {
 }
 
 export interface ExamExportData {
-    exam: { title?: string | null };
+    exam: { title?: string | null; scoring_type?: string | null };
     questions: AnalyticsQuestion[];
     attempts: AnalyticsAttempt[];
 }
