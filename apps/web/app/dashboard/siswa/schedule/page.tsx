@@ -28,7 +28,9 @@ Lock,RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
 import { EXAM_ACTION_BUTTON } from '@/app/components/student/StudentBanner';
+import { ExamTopicGroups } from '@/app/components/student/ExamTopicGroups';
 import { StudentDashboardOverview } from '@/app/components/student/StudentDashboardOverview';
+import { groupExamsByTopic, OTHER_TOPIC } from '@/lib/exam-topics';
 import { examProgramsOf, useLearningPrograms, type LearningProgram } from '@/lib/learning-catalog';
 import { loadLearningGoal, programLabel } from '@/lib/learning-goal';
 import { useRouter } from 'next/navigation';
@@ -66,6 +68,8 @@ const SchedulePage = () => {
     const clock = useRef<{ time: number; tick: number } | null>(null);
     const opening = useRef(false);
     const [historyLimit, setHistoryLimit] = useState(10);
+    const [toggledTopics, setToggledTopics] = useState<Record<string, boolean>>({});
+    const toggleTopic = (key: string, open: boolean) => setToggledTopics(previous => ({ ...previous, [key]: open }));
     const [filter, setFilter] = useState<'all' | 'open' | 'upcoming' | 'closed'>('all');
     const activePrograms = useLearningPrograms();
     const [savedGoals, setGoalPrograms] = useState<LearningProgram[]>([]);
@@ -218,7 +222,7 @@ const SchedulePage = () => {
         list.filter(e => scheduleState(e, now.getTime()) === 'upcoming'),
         list.filter(e => ['closed', 'invalid'].includes(scheduleState(e, now.getTime()))),
     ];
-    const renderSections = (openList: StudentScheduledExam[], upcomingList: StudentScheduledExam[], closedList: StudentScheduledExam[]) => (
+    const renderSections = (id: string, openList: StudentScheduledExam[], upcomingList: StudentScheduledExam[], closedList: StudentScheduledExam[]) => (
         <>
             {/* Open / Available exams */}
             {openList.length > 0 && (filter === 'all' || filter === 'open') && (
@@ -227,8 +231,8 @@ const SchedulePage = () => {
                         <div className="w-2 h-2 bg-[#6B9FE8] rounded-full animate-pulse" />
                         <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Tersedia Sekarang</h3>
                     </div>
-                    <div className="space-y-3">
-                        {openList.map((exam) => {
+                    <ExamTopicGroups id={`${id}-open`} exams={openList} initial={id === 'wajib' ? 'all' : 'first'} now={now.getTime()} toggled={toggledTopics} onToggle={toggleTopic} expandAll={!!keyword}>
+                        {(exam) => {
                             return (
                                 <motion.div
                                     key={exam.id}
@@ -279,8 +283,8 @@ const SchedulePage = () => {
                                     </div>
                                 </motion.div>
                             );
-                        })}
-                    </div>
+                        }}
+                    </ExamTopicGroups>
                 </section>
             )}
 
@@ -291,8 +295,8 @@ const SchedulePage = () => {
                         <div className="w-2 h-2 bg-blue-500 rounded-full" />
                         <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Akan Datang</h3>
                     </div>
-                    <div className="space-y-3">
-                        {upcomingList.map((exam) => {
+                    <ExamTopicGroups id={`${id}-upcoming`} exams={upcomingList} initial="all" now={now.getTime()} toggled={toggledTopics} onToggle={toggleTopic} expandAll={!!keyword}>
+                        {(exam) => {
                             const until = formatTimeUntil(exam.start_time || '');
                             return (
                                 <div key={exam.id}
@@ -328,8 +332,8 @@ const SchedulePage = () => {
                                     </div>
                                 </div>
                             );
-                        })}
-                    </div>
+                        }}
+                    </ExamTopicGroups>
                 </section>
             )}
 
@@ -340,8 +344,8 @@ const SchedulePage = () => {
                         <CheckCircle2 size={14} className="text-slate-400" />
                         <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest">Selesai / Waktu Habis</h3>
                     </div>
-                    <div className="space-y-3">
-                        {closedList.slice(0, historyLimit).map((exam) => {
+                    <ExamTopicGroups id={`${id}-closed`} exams={closedList} initial="none" now={now.getTime()} toggled={toggledTopics} onToggle={toggleTopic} expandAll={!!keyword} plainLimit={historyLimit}>
+                        {(exam) => {
                             const status = getStatus(exam);
                             const Icon = status.icon || CheckCircle2;
                             return (
@@ -371,12 +375,12 @@ const SchedulePage = () => {
                                     </div>
                                 </div>
                             );
-                        })}
-                    </div>
+                        }}
+                    </ExamTopicGroups>
                 </section>
             )}
 
-            {closedList.length > historyLimit && (filter === 'all' || filter === 'closed') && <button onClick={() => setHistoryLimit(value => value + 10)} className="rounded-lg border px-4 py-2 text-sm">Tampilkan riwayat lainnya</button>}
+            {closedList.length > historyLimit && groupExamsByTopic(closedList, now.getTime()).every(group => group.topic === OTHER_TOPIC) && (filter === 'all' || filter === 'closed') && <button onClick={() => setHistoryLimit(value => value + 10)} className="rounded-lg border px-4 py-2 text-sm">Tampilkan riwayat lainnya</button>}
         </>
     );
     return (
@@ -480,7 +484,7 @@ const SchedulePage = () => {
             {requiredShown.length > 0 && (
                 <section className="space-y-4">
                     <GroupHeading icon={School} title="Wajib dari sekolah / kelas" note="Ditugaskan guru atau proktor untuk kelasmu." count={requiredShown.length} />
-                    {renderSections(...splitByState(requiredShown))}
+                    {renderSections('wajib', ...splitByState(requiredShown))}
                 </section>
             )}
 
@@ -492,7 +496,7 @@ const SchedulePage = () => {
                             ? `Sesuai tujuanmu: ${goalPrograms.map(programLabel).join(', ')}.`
                             : programFilter === 'all' ? 'Semua program.' : `Program ${programLabel(programFilter as LearningProgram)}.`}
                         count={optionalShown.length} />
-                    {renderSections(...splitByState(optionalShown))}
+                    {renderSections('pilihan', ...splitByState(optionalShown))}
                     {hiddenOptional > 0 && (
                         <div className="flex flex-col gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:text-slate-400">
                             <span>{hiddenOptional} tryout dari program lain {goalOnly ? 'tidak ditampilkan karena di luar tujuan belajarmu' : 'disembunyikan'}.</span>

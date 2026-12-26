@@ -6,6 +6,7 @@ import type { LearningMaterial } from '@/lib/learning-api';
 import { learningPreviewDocument } from '@/lib/learning-preview';
 import { learningNavigationBridge, readHtmlMenu, type HtmlNavigationProps } from '@/lib/learning-navigation-bridge';
 import { PdfPreview } from './PdfPreview';
+import { useZoomArea, ZoomControls, ZoomFrame, zoomKey } from './LearningZoom';
 
 export function MaterialPreview({ material, fullPage = false, bridge, onActivityMessage, onMenuChange, navigationRequest, onReady, restoring = false }: HtmlNavigationProps & {
     material: LearningMaterial; fullPage?: boolean; bridge?: string; onActivityMessage?: (event: MessageEvent) => void;
@@ -47,18 +48,19 @@ export function MaterialPreview({ material, fullPage = false, bridge, onActivity
     const usesFile = !usesFrame && (material.format === 'latex' && material.hasRenderedPdf || (material.hasFile && ['pdf', 'image', 'audio', 'video'].includes(material.format)));
     // Tampilan tanpa iframe/berkas langsung siap.
     useEffect(() => { if (!usesFrame && !usesFile) ready.current?.(); }, [usesFrame, usesFile]);
+    const contentFrame = <iframe onLoad={() => { frame.current?.contentWindow?.postMessage({ channel: menuChannel, type: 'html-menu-request' }, '*'); ready.current?.(); }} ref={frame} inert={restoring || undefined} title={`Isi bahan ajar: ${material.title}`} className="learn-frame" sandbox={material.format === 'html' ? 'allow-scripts' : ''} allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; clipboard-write 'none'" referrerPolicy="no-referrer" srcDoc={document} />;
     return <div className={`learn-preview${fullPage ? ' learn-preview-fullpage' : ''}${restoring ? ' is-restoring' : ''}`}>
         {!fullPage && <div className="learn-preview-bar"><span>{youtube ? 'Video YouTube' : material.content_html ? 'Halaman baca' : 'Pratinjau berkas'}</span><span>{material.format.toUpperCase()}</span></div>}
         {youtube ? <YoutubePreview url={material.content_html} title={material.title} onReady={() => ready.current?.()} />
-            : material.format === 'latex' && material.hasRenderedPdf ? <FilePreview key={`${material.id}:${material.revision}:latex`} material={material} onReady={() => ready.current?.()} />
-            : document ? <iframe onLoad={() => { frame.current?.contentWindow?.postMessage({ channel: menuChannel, type: 'html-menu-request' }, '*'); ready.current?.(); }} ref={frame} inert={restoring || undefined} title={`Isi bahan ajar: ${material.title}`} className="learn-frame" sandbox={material.format === 'html' ? 'allow-scripts' : ''} allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; clipboard-read 'none'; clipboard-write 'none'" referrerPolicy="no-referrer" srcDoc={document} />
+            : material.format === 'latex' && material.hasRenderedPdf ? <FilePreview key={`${material.id}:${material.revision}:latex`} material={material} zoomable={fullPage} onReady={() => ready.current?.()} />
+            : document ? fullPage ? <ZoomFrame kind={material.format === 'html' ? 'html' : 'text'}>{contentFrame}</ZoomFrame> : contentFrame
             : material.hasFile && ['pdf', 'image', 'audio', 'video'].includes(material.format)
-                ? <FilePreview key={`${material.id}:${material.revision}:${material.format}`} material={material} onReady={() => ready.current?.()} />
+                ? <FilePreview key={`${material.id}:${material.revision}:${material.format}`} material={material} zoomable={fullPage} onReady={() => ready.current?.()} />
                 : <div className="learn-media"><div><FileDown size={40} style={{ margin: '0 auto 14px' }} /><p>{material.hasFile ? 'Berkas ini dapat dibaca melalui unduhan.' : 'Unggah dokumen untuk melihat hasil konversi di sini.'}</p></div></div>}
     </div>;
 }
 
-function FilePreview({ material, onReady }: { material: LearningMaterial; onReady?: () => void }) {
+function FilePreview({ material, zoomable, onReady }: { material: LearningMaterial; zoomable: boolean; onReady?: () => void }) {
     const ready = useRef(onReady);
     useEffect(() => { ready.current = onReady; }, [onReady]);
     const [media, setMedia] = useState('');
@@ -82,12 +84,30 @@ function FilePreview({ material, onReady }: { material: LearningMaterial; onRead
     }, [material.id, material.file_name, material.format, material.hasRenderedPdf]);
     return <>{loading ? <div className="learn-media"><Loader2 size={24} />Memuat pratinjau…</div>
             : error ? <div className="learn-media" role="alert">{error}</div>
-            : media && (material.format === 'pdf' || material.format === 'latex') ? <PdfPreview url={media} />
+            : media && (material.format === 'pdf' || material.format === 'latex') ? <PdfPreview url={media} zoomable={zoomable} />
+            : media && material.format === 'image' && zoomable ? <ImagePreview url={media} title={material.title} />
             : media ? <div className="learn-media">{material.format === 'image'
                 // Blob generated only from an authenticated attachment; no Next image optimization is needed.
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={media} alt={material.title} /> : material.format === 'audio' ? <audio src={media} controls /> : <video src={media} poster={material.cover_data || undefined} controls playsInline preload="metadata" />}</div>
             : null}</>;
+}
+
+/** Bawaannya gambar utuh seperti sebelumnya: tidak melebihi area baca dan tidak diregangkan. */
+function ImagePreview({ url, title }: { url: string; title: string }) {
+    const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+    const { viewport, content, zoom, width, percent, change, step } = useZoomArea<HTMLImageElement>('image', 'page', size, true);
+    return <div className="learn-zoom-layout" onKeyDown={event => zoomKey(event, step, () => change('page'))}>
+        <div className="learn-zoom-bar"><ZoomControls percent={percent} zoom={zoom} onStep={step} onFit={change} /></div>
+        <div ref={viewport} className="learn-zoom-area" tabIndex={0} role="region" aria-label="Gambar materi">
+            <div className="learn-zoom-content is-centered">
+                {/* Blob generated only from an authenticated attachment; no Next image optimization is needed. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img ref={content} src={url} alt={title} onLoad={event => setSize({ width: event.currentTarget.naturalWidth || 1, height: event.currentTarget.naturalHeight || 1 })}
+                    style={{ display: 'block', width: width ? `${width}px` : undefined, maxWidth: width ? 'none' : '100%', height: 'auto' }} />
+            </div>
+        </div>
+    </div>;
 }
 
 /**

@@ -24,6 +24,8 @@ import type { SchoolSubject } from '@/lib/api/proctor';
 import { uploadToHosting } from '@/lib/uploader';
 import { COVER_ACCEPT, compressCoverImage, validateCoverFile } from '@/lib/cover-image';
 import { getErrorMessage } from '@/lib/errors';
+import { CategoryField, useMaterialCategories } from '@/app/components/questions/CategoryField';
+import { mergeCategories } from '@/lib/material-categories';
 import { QuestionBankCover } from '@/app/components/questions/QuestionBankCover';
 
 export interface CreateBankModalProps {
@@ -124,18 +126,9 @@ export const CreateBankModal: React.FC<CreateBankModalProps> = ({
         return base;
     }, [formData.classLevel]);
 
-    // Mata Pelajaran options
-    const subjectOptions = useMemo(() => {
-        const base: { value: string; label: string }[] = [
-            { value: '', label: '— Pilih Mata Pelajaran —' },
-            ...orgSubjects.map((sub) => ({ value: sub.name, label: sub.name })),
-        ];
-        // Preserve custom value if editing a bank that has a subject not in orgSubjects
-        if (formData.subject && !base.some((opt) => opt.value === formData.subject)) {
-            base.push({ value: formData.subject, label: formData.subject });
-        }
-        return base;
-    }, [orgSubjects, formData.subject]);
+    // Kategori materi: mata pelajaran ditambah kategori yang sudah dipakai, sama dengan formulir ujian.
+    const usedCategories = useMaterialCategories(isOpen);
+    const categories = useMemo(() => mergeCategories(orgSubjects.map((sub) => sub.name), usedCategories), [orgSubjects, usedCategories]);
 
 
     // Folder options
@@ -324,16 +317,11 @@ export const CreateBankModal: React.FC<CreateBankModalProps> = ({
 
                     {/* Grid 2 Kolom: Mata Pelajaran & Tingkat Kelas (pencarian pilihan) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <ModalField label="Mata Pelajaran">
-                            <SearchableSelect
-                                value={formData.subject}
-                                onChange={(val) => setFormData((prev) => ({ ...prev, subject: String(val ?? '') }))}
-                                options={subjectOptions}
-                                placeholder="Pilih mata pelajaran"
-                                searchPlaceholder="Cari mata pelajaran..."
-                                className="w-full"
-                            />
-                        </ModalField>
+                        <CategoryField
+                            value={formData.subject}
+                            onChange={(subject) => setFormData((prev) => ({ ...prev, subject }))}
+                            categories={categories}
+                        />
 
                         <ModalField label="Tingkat Kelas">
                             <SearchableSelect

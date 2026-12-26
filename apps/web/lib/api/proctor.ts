@@ -598,6 +598,8 @@ export interface ExamInput {
     program?: string;
     /** Beberapa label program sekaligus; menggantikan `program`. */
     programs?: string[];
+    /** Kategori materi; kosong menghapus, tidak dikirim mempertahankan. */
+    category?: string;
 }
 
 export function createExamAction(

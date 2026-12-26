@@ -161,6 +161,12 @@ class ExamFieldsDto {
     @Matches(LEARNING_PROGRAM_CODE_PATTERN, { each: true, message: 'Program ujian tidak valid.' })
     programs?: string[];
 
+    @ApiPropertyOptional({ example: 'Bahasa Inggris', description: 'Kategori materi untuk mengelompokkan ujian di halaman siswa. Kosong menghapus kategori; tidak dikirim mempertahankannya.' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(100, { message: 'Kategori materi maksimal 100 karakter.' })
+    category?: string;
+
     @ApiPropertyOptional()
     @IsOptional()
     @IsString()
