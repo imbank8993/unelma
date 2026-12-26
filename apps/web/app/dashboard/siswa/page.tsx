@@ -23,6 +23,9 @@ import { StudentDashboardOverview } from '@/app/components/student/StudentDashbo
 import Link from 'next/link';
 import { getSessionUser } from '@/lib/session';
 import { dashboardExams, recoveryActive, recoveryLabel, scheduleState } from '@/lib/student-schedule';
+import { DASHBOARD_EXAM_LIMIT, groupExamsByTopic, isUrgentExam } from '@/lib/exam-topics';
+import { getKnownHiddenPages, useHiddenPages } from '@/lib/page-visibility';
+import { isHrefHidden } from '@/lib/page-visibility-catalog';
 import { formatSchoolDate, formatSchoolDateTime, formatSchoolTimeRange, getSchoolTimeZoneLabel } from '@/lib/school-time';
 import { useSchoolTimeZone } from '@/lib/useSchoolTimeZone';
 import { linkifyText } from '@/lib/text-format';
@@ -72,6 +75,7 @@ export default function SiswaDashboard() {
     const [goal, setGoal] = useState<LearningGoal | null>(null);
     const [goalOpen, setGoalOpen] = useState(false);
     const activePrograms = useLearningPrograms();
+    const hiddenPages = useHiddenPages() ?? getKnownHiddenPages();
     const router = useRouter();
     const inFlight = useRef(false);
     const clock = useRef<{ time: number; tick: number } | null>(null);
@@ -196,6 +200,18 @@ export default function SiswaDashboard() {
         if (exam.metadata?.is_public !== true || !examGoals.length) return true;
         return examProgramsOf(exam.metadata).some(program => program === 'umum' || examGoals.includes(program));
     });
+    // Halaman depan cukup beberapa paket; bila Admin menyembunyikan halaman Jadwal, semuanya tetap tampil di sini.
+    const scheduleHidden = isHrefHidden('/dashboard/siswa/schedule', 'Siswa', hiddenPages);
+    // Ujian yang belum mulai cukup di halaman Jadwal (Lihat selengkapnya).
+    const upcomingExams = visibleExams.filter(exam => scheduleState(exam, now) === 'upcoming');
+    const frontExams = scheduleHidden ? visibleExams : visibleExams.filter(exam => !upcomingExams.includes(exam));
+    const examGroups = groupExamsByTopic(frontExams, now, scheduleHidden ? Infinity : DASHBOARD_EXAM_LIMIT);
+    const shownExams = examGroups.flatMap(group => group.exams);
+    const moreExams = visibleExams.length - shownExams.length;
+    const moreNotes = scheduleHidden ? [] : [
+        [visibleExams.filter(exam => isUrgentExam(exam, now) && !shownExams.includes(exam)).length, 'sedang berlangsung'],
+        [upcomingExams.length, 'belum mulai'],
+    ].filter(([count]) => count).map(([count, label]) => `${count} ${label}`);
     const activeExam = visibleExams.find(exam => scheduleState(exam, now) === 'open');
 
     // Ruang belajar: progres dan subbab berikutnya, diutamakan dari program tujuan siswa.
@@ -396,14 +412,14 @@ export default function SiswaDashboard() {
                                 <CalendarDays size={16} className="text-[#2563EB]" />
                                 Ujian & Tryout
                             </h2>
-                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Yang sedang berlangsung dan akan datang</p>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{scheduleHidden ? 'Yang sedang berlangsung dan akan datang' : 'Yang bisa dikerjakan sekarang'}</p>
                         </div>
-                        <button
+                        {!scheduleHidden && <button
                             onClick={() => router.push('/dashboard/siswa/schedule')}
                             className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline dark:text-blue-300"
                         >
-                            Lihat agenda <ChevronRight size={13} />
-                        </button>
+                            Lihat selengkapnya <ChevronRight size={13} />
+                        </button>}
                     </div>
 
                     <div className="space-y-3 p-4">
@@ -432,7 +448,22 @@ export default function SiswaDashboard() {
                                 </div>
                             </div>
                         ) : (
-                            visibleExams.map((exam, i) => renderExamCard(exam, i))
+                            <>
+                                {frontExams.length === 0 && (
+                                    <p className="px-4 pt-6 pb-3 text-center text-sm font-semibold text-slate-700 dark:text-slate-200">Belum ada ujian yang bisa dikerjakan sekarang</p>
+                                )}
+                                {examGroups.map(group => (
+                                    <div key={group.key} className="space-y-2">
+                                        <h3 className="px-1 text-left text-xs font-semibold text-slate-500 dark:text-slate-400">{group.topic}</h3>
+                                        {group.exams.map((exam, i) => renderExamCard(exam, i))}
+                                    </div>
+                                ))}
+                                {moreExams > 0 && (
+                                    <Link href="/dashboard/siswa/schedule" className="flex min-h-11 items-center justify-center rounded-xl border border-dashed border-slate-300 px-4 py-2 text-center text-xs font-semibold text-[#2563EB] hover:border-[#2563EB] dark:border-slate-700 dark:text-blue-300">
+                                        {frontExams.length ? `+${moreExams} lainnya${moreNotes.length ? ` (${moreNotes.join(', ')})` : ''}` : `${moreExams} ujian belum mulai, lihat selengkapnya`}
+                                    </Link>
+                                )}
+                            </>
                         )}
                     </div>
                 </div>

@@ -47,6 +47,8 @@ import { getSessionUser } from '@/lib/session';
 import { alertDialog } from '@/lib/confirm-dialog';
 import { examProgramsOf, learningProgramLabel, useLearningPrograms, type LearningProgram } from '@/lib/learning-catalog';
 import { DEFAULT_SCHOOL_TIME_ZONE, getSchoolTimeZone, getSchoolTimeZoneLabel, schoolTodayDate, utcToSchoolLocalDateTime, addMinutesToLocalDateTime } from '@/lib/school-time';
+import { CategoryField, useMaterialCategories } from '@/app/components/questions/CategoryField';
+import { cleanCategory, matchCategory } from '@/lib/material-categories';
 import { freeQuotaExhausted, useCreationLimits } from '@/lib/useCreationLimits';
 
 /** Jenis bawaan, atau kode jenis kustom dari Pengaturan → Jenis Ujian (mis. `skd_cpns`). */
@@ -112,6 +114,7 @@ interface ExamFormData {
     isPaid: boolean;
     tokenPrice: number;
     programs: LearningProgram[];
+    category: string;
 }
 
 /**
@@ -166,6 +169,7 @@ const DEFAULT_FORM_DATA: ExamFormData = {
     pasStartDate: '',
     pasEndDate: '',
     programs: ['umum'],
+    category: '',
 };
 
 /** Bagian bernomor di formulir ujian. */
@@ -287,6 +291,9 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
     const initializedModalRef = useRef<string | null>(null);
     // Nama ujian mengikuti bank soal sampai pembuat ujian mengetiknya sendiri.
     const titleEdited = useRef(false);
+    // Kategori materi mengikuti bank soal sampai pembuat ujian memilihnya sendiri.
+    const categoryEdited = useRef(false);
+    const categories = useMaterialCategories(isOpen);
     const [showAdvanced, setShowAdvanced] = useState(false);
 
     // Sync external classStudents prop if available
@@ -375,8 +382,10 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                 isPaid: Boolean((exam as { is_paid?: boolean } | null | undefined)?.is_paid),
                 tokenPrice: Number((exam as { token_price?: number } | null | undefined)?.token_price) || 1,
                 programs: examProgramsOf(exam.metadata),
+                category: cleanCategory(exam.metadata?.category),
             };
             titleEdited.current = true;
+            categoryEdited.current = true;
             setShowAdvanced(false);
             setFormData(initFormData);
 
@@ -429,6 +438,7 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
             const onlyBank = availableBanks.length === 1 ? availableBanks[0] : undefined;
             const defaultBankId = onlyBank?.id || '';
             titleEdited.current = false;
+            categoryEdited.current = false;
             setShowAdvanced(false);
             const defaults: Record<string, { mode: 'all' | 'selected'; studentIds: string[] }> = {};
             for (const cls of classes) {
@@ -445,6 +455,7 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                 ...DEFAULT_FORM_DATA,
                 bankId: defaultBankId,
                 title: onlyBank?.title || '',
+                category: cleanCategory(onlyBank?.subject),
                 classAssignments: defaults,
                 pasStartDate: todayDate,
                 pasEndDate: defaultEndDate,
@@ -571,7 +582,8 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
         setFormData((prev) => {
             const previousBank = availableBanks.find((item) => item.id === prev.bankId);
             const followBank = !titleEdited.current || !prev.title.trim() || prev.title === previousBank?.title;
-            return { ...prev, bankId, title: followBank && bank ? bank.title : prev.title };
+            return { ...prev, bankId, title: followBank && bank ? bank.title : prev.title,
+                category: categoryEdited.current ? prev.category : cleanCategory(bank?.subject) };
         });
     };
 
@@ -752,6 +764,7 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                 tokenPrice: effectivePaid ? formData.tokenPrice : 0,
                 program: formData.programs[0] || 'umum',
                 programs: formData.programs.length ? formData.programs : ['umum'],
+                category: isFolderType(formData.examType) ? undefined : matchCategory(formData.category, categories),
             };
 
             let targetExamId = exam?.id;
@@ -1048,6 +1061,14 @@ export const CreateExamModal: React.FC<CreateExamModalProps> = ({
                             />
                         </ModalField>
                         </div>
+                        {!isFolderType(formData.examType) && <CategoryField
+                            value={formData.category}
+                            onChange={(category) => { categoryEdited.current = true; setFormData((prev) => ({ ...prev, category })); }}
+                            categories={categories}
+                            hint={!isEdit && formData.category && formData.category === cleanCategory(selectedBank?.subject)
+                                ? 'Mengikuti kategori bank soal. Boleh diganti.'
+                                : 'Ujian dengan kategori yang sama dikumpulkan jadi satu di halaman siswa.'}
+                        />}
                         <ModalField label="Deskripsi">
                             <input
                                 type="text"

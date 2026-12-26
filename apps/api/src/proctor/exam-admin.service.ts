@@ -1199,6 +1199,8 @@ export class ExamAdminService {
             is_public: dto.isPublic ?? existing.is_public === true,
             // Label program (bisa lebih dari satu); ujian lama tanpa program dianggap "umum" saat ditampilkan.
             ...examProgramMetadata(examProgramsFromDto(dto, existing)),
+            // Kategori materi (opsional): tidak dikirim = dipertahankan, kosong = dihapus.
+            category: (dto.category ?? existing.category)?.trim().replace(/\s+/g, ' ') || undefined,
             document_url: isAssignment
                 ? (dto.documentUrl ?? existing.document_url ?? '')
                 : existing.document_url,
