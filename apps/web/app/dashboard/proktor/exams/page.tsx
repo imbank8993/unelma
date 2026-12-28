@@ -28,6 +28,8 @@ import type { OrganizationLabel,QuestionBank } from '@/lib/api/questions';
 import type { ClassStudent,OrganizationClass,OrganizationExam,ProctorOrganization,SchoolSubject } from '@/lib/api/proctor';
 import { getSessionUser } from '@/lib/session';
 import { builtinExamTypeLabel, isFolderExamCategory, matchesExamType, semesterAssessmentLabel } from '@/lib/exam-types';
+import { ALL_CATEGORIES, examCategoryOptions, matchesCategory } from '@/lib/exam-category-filter';
+import { useExamListView, useKeptScroll } from '@/lib/useExamListView';
 import { formatSchoolDateTime } from '@/lib/school-time';
 import { useSchoolTimeZone } from '@/lib/useSchoolTimeZone';
 import { REFRESH_INTERVAL,useAutoRefresh } from '@/lib/useAutoRefresh';
@@ -71,11 +73,12 @@ const ExamsPage = () => {
     const [, setOrg] = useState<ProctorOrganization | null>(null);
     const [classes, setClasses] = useMemoryState<OrganizationClass[]>('proktor_exams_classes', []);
     const [isLoading, setIsLoading] = useMemoryState('proktor_exams_isLoading', true);
-    const [searchQuery, setSearchQuery] = useState('');
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<TabId>('all');
-    const [typeFilter, setTypeFilter] = useState<string>('all');
-    const [sortBy, setSortBy] = useState<SortBy>('newest');
+    const {
+        searchQuery, setSearchQuery, activeTab, setActiveTab, typeFilter, setTypeFilter,
+        categoryFilter, setCategoryFilter, sortBy, setSortBy, currentPage, setCurrentPage,
+    } = useExamListView<TabId, SortBy>('all', 'newest');
+    useKeptScroll(!isLoading);
 
     // Labels state
     const [, setLabels] = useMemoryState<OrganizationLabel[]>('proktor_exams_labels', []);
@@ -270,15 +273,18 @@ const ExamsPage = () => {
         return Boolean(e.metadata?.is_pas_exam === true || e.metadata?.pas_period_id);
     };
 
-    const getExamTabFilter = (e: OrganizationExam, tabId: TabId): boolean => {
+    const getExamTabFilter = (e: OrganizationExam, tabId: TabId, category = categoryFilter): boolean => {
         if (isPasGeneratedExam(e)) return false;
         if (!matchesExamType(e.exam_type, typeFilter)) return false;
+        if (!matchesCategory(e, category)) return false;
         if (tabId === 'all') return getExamStatus(e) !== 'archived';
         return getExamStatus(e) === tabId;
     };
 
     const matchesPasPeriodTab = (p: PASPeriod, tabId: TabId): boolean => {
         if (!matchesExamType(p.type, typeFilter)) return false;
+        // Folder ASAS/ASAT/AM tidak punya kategori materi.
+        if (categoryFilter !== ALL_CATEGORIES && !isFolderExamCategory(typeFilter)) return false;
         const now = new Date();
         const start = new Date(p.start_date ?? 0);
         const end = new Date(p.end_date ?? 0);
@@ -319,12 +325,14 @@ const ExamsPage = () => {
           )
         : [];
 
+    // Jumlah di menu kategori dihitung dari ujian yang lolos tab, jenis, dan pencarian saat ini.
+    const categoryOptions = examCategoryOptions(
+        exams.filter(e => !isPasGeneratedExam(e)),
+        exams.filter(e => getExamTabFilter(e, activeTab, ALL_CATEGORIES) && e.title?.toLowerCase().includes(searchQuery.toLowerCase())),
+        categoryFilter,
+    );
+
     // Pagination daftar (sama dengan halaman bank soal); kembali ke halaman 1 saat filter berubah.
-    const [currentPage, setCurrentPage] = useState(1);
-    useEffect(() => {
-        const timer = window.setTimeout(() => setCurrentPage(1), 0);
-        return () => window.clearTimeout(timer);
-    }, [activeTab, searchQuery, typeFilter, sortBy]);
     const listItemCount = filteredPasFolders.length + filteredExams.length;
     const listPage = Math.min(currentPage, Math.max(1, Math.ceil(listItemCount / LIST_PAGE_SIZE)));
     const listStart = (listPage - 1) * LIST_PAGE_SIZE;
@@ -438,6 +446,13 @@ const ExamsPage = () => {
                         />
 
                         <FilterSelect
+                            label="Kategori Materi"
+                            value={categoryFilter}
+                            onChange={setCategoryFilter}
+                            options={categoryOptions}
+                        />
+
+                        <FilterSelect
                             label="Urutkan"
                             value={sortBy}
                             onChange={val => setSortBy(val as SortBy)}
@@ -458,6 +473,11 @@ const ExamsPage = () => {
                             </Button>
                         </FilterActions>}
                     </FilterToolbar>
+                    {categoryFilter !== ALL_CATEGORIES && !isLoading && (
+                        <p role="status" className="mt-2 px-1 text-xs text-slate-500">
+                            {filteredExams.length} ujian ditemukan · <button type="button" className="py-1 font-semibold text-blue-600 hover:underline" onClick={() => setCategoryFilter(ALL_CATEGORIES)}>Hapus filter</button>
+                        </p>
+                    )}
                 </div>
             )}
 
@@ -470,7 +490,7 @@ const ExamsPage = () => {
             ) : (filteredExams.length === 0 && filteredPasFolders.length === 0) ? (
                 <div className="py-16 text-center text-slate-400 border-2 border-dashed border-[#030C4D]/30 rounded-lg">
                     <ClipboardCheck size={40} className="mx-auto mb-3 opacity-40" />
-                    <p className="font-medium">Tidak ada ujian{activeTab === 'draft' ? ' draft' : activeTab === 'active' ? ' aktif' : ''}</p>
+                    <p className="font-medium">Tidak ada ujian{activeTab === 'draft' ? ' draft' : activeTab === 'active' ? ' aktif' : ''}{categoryFilter !== ALL_CATEGORIES && ' yang cocok dengan filter kategori'}</p>
                     <p className="text-sm mt-1">{canCreateExam ? <>Klik &quot;Buat Ujian Baru&quot; untuk memulai</> : 'Akses membuat ujian sedang dinonaktifkan Admin.'}</p>
                 </div>
             ) : (
