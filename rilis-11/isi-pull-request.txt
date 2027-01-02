@@ -1,0 +1,28 @@
+<!-- claude-projects-attribution -->
+_Requested by **Akademik** · [project thread](https://claude.ai/code/project/chan_016nEVcXw4W5hTAjkrtMQrFm?thread=cmsg_016nEVcXw4W5hTAjkrtMQrFm6tnPnZE6DkRfeNU2RZwHGa)_
+
+**Jangan Merge sebelum tabel database dibuat di server.** Merge langsung merilis ke unelma.id.
+
+## Isi
+
+- Laman pendaftaran `/try-out-akbar`, ajakan di halaman depan, dan menu Admin "Try Out Akbar" untuk jadwal serta daftar peserta.
+- Menu siswa "Chat Admin" yang langsung membuka WhatsApp, dan tombol WhatsApp di kanan bawah halaman di luar dashboard.
+
+27 berkas: 7 diubah, 20 baru, tidak ada yang dihapus. Tidak ada paket npm baru.
+
+## Database
+
+Jalankan `database/migrations/20270102_01_tryout_akbar_registrations.sql` sebelum Merge. Deploy tidak menjalankannya otomatis. Migrasi hanya menambah tabel `cbt_tryout_registrations` dan aman dijalankan ulang.
+
+## Uji
+
+- 1.443 tes otomatis, audit soal, typecheck, lint baseline, build API, dan build produksi web lulus di komputer lokal.
+- Migrasi dijalankan dua kali di database uji. Pendaftaran berhasil, pendaftaran ganda ditolak, dan siswa tidak dapat membuka daftar peserta.
+- Tombol WhatsApp tidak menutupi tombol Daftar pada tampilan awal di ukuran ponsel dan laptop.
+- Belum diuji: build Docker, tes penilaian Python (kodenya tidak berubah), login Google di laman baru, database produksi, dan ponsel sungguhan.
+
+## Cara mundur
+
+Revert pull request ini lalu Merge. Biarkan tabelnya, karena kode lama tidak memakainya.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -1,0 +1,82 @@
+PERINTAH UNTUK TERMINAL SERVER (SSH atau Terminal aaPanel)
+Jalankan berurutan SEBELUM Merge. Tempel satu bagian, tunggu selesai, baru lanjut.
+Kalau ada tulisan ERROR atau "command not found", berhenti dan kirim tulisannya ke Claude.
+Jangan kirim isi .env atau kata sandi.
+
+
+=== BAGIAN 1: PERIKSA (hanya membaca, tidak mengubah apa pun) ===
+
+cd /www/wwwroot/unelma
+git log -1 --oneline
+export PATH="$PATH:/www/server/pgsql/bin"
+DBURL=$(grep -m1 '^DATABASE_URL=' .env | cut -d= -f2- | tr -d "\"'\r" | sed 's/host\.docker\.internal/127.0.0.1/; s/?.*$//')
+psql "$DBURL" -At <<'SQL'
+SELECT 'database: ' || current_database();
+SELECT 'kolom wajib kelas: ' || COALESCE(string_agg(column_name, ', '), '-') FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'cbt_additional_classes' AND is_nullable = 'NO' AND column_default IS NULL;
+SELECT 'penanda kelas ada: ' || count(*) FROM information_schema.columns
+ WHERE table_schema = 'public' AND table_name = 'cbt_additional_classes' AND column_name = 'client_request_id';
+SELECT 'indeks: ' || indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'acca_settings';
+SELECT 'tabel pendaftar: ' || COALESCE(to_regclass('public.cbt_tryout_registrations')::text, 'belum ada');
+SQL
+df -h /var/backups
+
+Yang diharapkan:
+- Baris pertama diawali beb8eda.
+- "kolom wajib kelas" hanya berisi organization_id, name, atau join_code. Kalau ada yang lain, misalnya created_by, BERHENTI.
+- "penanda kelas ada: 1".
+- Ada baris indeks berisi UNIQUE dan diakhiri (key).
+- "tabel pendaftar: belum ada".
+Kirim hasilnya ke Claude sebelum lanjut ke bagian 2.
+
+
+=== BAGIAN 2: CADANGKAN DATABASE ===
+
+mkdir -p /var/backups/unelma-cbt
+CADANGAN=/var/backups/unelma-cbt/sebelum-rilis-11-$(date +%Y%m%d-%H%M).dump
+(umask 077; pg_dump -Fc "$DBURL" -f "$CADANGAN") && pg_restore -l "$CADANGAN" > /dev/null && ls -lh "$CADANGAN" && echo "CADANGAN BERHASIL"
+
+Yang diharapkan: tulisan CADANGAN BERHASIL. Kalau tidak muncul, jangan lanjut.
+
+
+=== BAGIAN 3: BUAT TABEL PENDAFTAR (menambah satu tabel, tabel lama tidak diubah) ===
+
+psql "$DBURL" -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE IF NOT EXISTS public.cbt_tryout_registrations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_key text NOT NULL CHECK (length(event_key) BETWEEN 1 AND 80),
+  user_id uuid NOT NULL REFERENCES public.cbt_profiles(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  full_name text NOT NULL CHECK (length(full_name) BETWEEN 3 AND 100),
+  school_name text NOT NULL CHECK (length(school_name) BETWEEN 3 AND 120),
+  city text NOT NULL CHECK (length(city) BETWEEN 3 AND 100),
+  province text NOT NULL,
+  guardian_whatsapp text CHECK (guardian_whatsapp ~ '^08[0-9]{8,11}$'),
+  guardian_consent_at timestamptz NOT NULL,
+  marketing_opt_in boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT cbt_tryout_registrations_event_user_unique UNIQUE (event_key, user_id)
+);
+CREATE INDEX IF NOT EXISTS cbt_tryout_registrations_event_created_idx
+  ON public.cbt_tryout_registrations (event_key, created_at DESC);
+COMMIT;
+SQL
+
+Yang diharapkan: BEGIN, SET, CREATE TABLE, CREATE INDEX, COMMIT.
+
+
+=== BAGIAN 4: PASTIKAN TABELNYA ADA (hanya membaca) ===
+
+psql "$DBURL" -Atc "SELECT to_regclass('public.cbt_tryout_registrations'), (SELECT count(*) FROM public.cbt_tryout_registrations)"
+
+Yang diharapkan: cbt_tryout_registrations|0
+Setelah ini baru Merge.
+
+
+=== CARA MUNDUR ===
+
+- Hanya menutup pendaftaran: menu Admin "Try Out Akbar", ubah Batas daftar ke tanggal yang sudah lewat.
+- Mengembalikan kode: buka pull request di GitHub, klik Revert, lalu Merge pull request baru itu. Chat Admin ikut mundur.
+- Database: biarkan tabelnya. Kode lama tidak memakainya, dan menghapusnya menghilangkan data pendaftar.
