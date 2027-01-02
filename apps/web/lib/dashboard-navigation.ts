@@ -1,3 +1,5 @@
+import { ADMIN_WHATSAPP_LINK } from './admin-whatsapp';
+
 export interface DashboardMenuItem {
     icon: string;
     label: string;
@@ -12,6 +14,7 @@ const menuConfig: Record<string, DashboardMenuItem[]> = {
         { icon: 'fa-graduation-cap', label: 'Ruang Belajar', href: '/dashboard/learning' },
         { icon: 'fa-circle-info', label: 'Informasi PDF', href: '/dashboard/admin/information' },
         { icon: 'fa-share-nodes', label: 'Media Sosial', href: '/dashboard/admin/social-media' },
+        { icon: 'fa-trophy', label: 'Try Out Akbar', href: '/dashboard/admin/tryout-akbar' },
         { icon: 'fa-users', label: 'Kelas', href: '/dashboard/admin/classes' },
         { icon: 'fa-book-open', label: 'Bank Soal', href: '/dashboard/admin/questions' },
         { icon: 'fa-clipboard-check', label: 'Ujian', href: '/dashboard/admin/exams' },
@@ -38,6 +41,7 @@ const menuConfig: Record<string, DashboardMenuItem[]> = {
         { icon: 'fa-graduation-cap', label: 'Ruang Belajar', href: '/dashboard/learning' },
         { icon: 'fa-circle-info', label: 'Informasi PDF', href: '/dashboard/admin/information' },
         { icon: 'fa-share-nodes', label: 'Media Sosial', href: '/dashboard/admin/social-media' },
+        { icon: 'fa-trophy', label: 'Try Out Akbar', href: '/dashboard/admin/tryout-akbar' },
         { icon: 'fa-users', label: 'Kelas', href: '/dashboard/admin/classes' },
         { icon: 'fa-book-open', label: 'Bank Soal', href: '/dashboard/admin/questions' },
         { icon: 'fa-clipboard-check', label: 'Ujian', href: '/dashboard/admin/exams' },
@@ -75,6 +79,7 @@ const menuConfig: Record<string, DashboardMenuItem[]> = {
         { icon: 'fa-calendar', label: 'Jadwal', href: '/dashboard/siswa/schedule' },
         { icon: 'fa-chart-column', label: 'Hasil & Analisis', href: '/dashboard/siswa/results' },
         { icon: 'fa-coins', label: 'Token Saya', href: '/dashboard/siswa/tokens' },
+        { icon: 'fa-comments', label: 'Chat Admin', href: ADMIN_WHATSAPP_LINK },
     ],
     'Pengawas': [
         { icon: 'fa-house', label: 'Dashboard', href: '/dashboard/pengawas' },
