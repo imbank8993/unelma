@@ -25,6 +25,7 @@ import { TeachersModule } from './teachers/teachers.module';
 import { TokensModule } from './tokens/tokens.module';
 import { CommissionsModule } from './commissions/commissions.module';
 import { SocialMediaModule } from './social-media/social-media.module';
+import { TryoutModule } from './tryout/tryout.module';
 
 /**
  * Modul domain ditambahkan bertahap seiring server action dipindahkan.
@@ -59,6 +60,7 @@ import { SocialMediaModule } from './social-media/social-media.module';
     TokensModule,
     CommissionsModule,
     SocialMediaModule,
+    TryoutModule,
   ],
 })
 export class AppModule {}

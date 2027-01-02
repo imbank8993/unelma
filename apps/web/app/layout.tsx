@@ -1,5 +1,6 @@
 import { ExamSubmissionSync } from '@/app/components/ExamSubmissionSync';
 import { ExamPwaRegistration } from "@/app/components/ExamPwaRegistration";
+import WhatsAppButton from "@/app/components/WhatsAppButton";
 import MaintenanceProvider from "@/app/components/MaintenanceProvider";
 import { RouteErrorBoundary } from "@/app/components/ui/ErrorBoundary";
 import { ToastProvider } from "@/app/components/ui/Toast";
@@ -97,6 +98,7 @@ export default async function RootLayout({
             <ExamSubmissionSync />
             <MaintenanceProvider isMaintenance={isMaintenance}>
               {children}
+              <WhatsAppButton />
             </MaintenanceProvider>
           </ToastProvider>
         </RouteErrorBoundary>

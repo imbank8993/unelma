@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import Script from 'next/script';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, LayoutDashboard, Lock } from 'lucide-react';
-import { setActiveRoleInStorage, lockActiveRole, getDashboardPath, type Role } from '@/lib/rbac';
+import { TryoutInviteCard, TryoutInviteStrip, useTryoutInvite } from './LandingTryoutBanner';
+import { setActiveRoleInStorage,lockActiveRole, getDashboardPath, type Role } from '@/lib/rbac';
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '15496733034-vlkqs2ft95fgi3nnkbdm7eiq6i1ommem.apps.googleusercontent.com';
 
@@ -13,6 +14,7 @@ interface LandingHeroProps {
 }
 
 export default function LandingHero({ currentUser }: LandingHeroProps) {
+    const tryout = useTryoutInvite();
     const [loading, setLoading] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -138,13 +140,15 @@ export default function LandingHero({ currentUser }: LandingHeroProps) {
                                 Coba 5 soal dulu
                             </a>
                         </div>
+                        <TryoutInviteStrip {...tryout} />
                         {!currentUser && (
                             <Link href="/login" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#030C4D]"><Lock size={12} />Login sekolah / proktor</Link>
                         )}
                     </div>
 
-                    {/* Kanan: pratinjau suasana belajar */}
-                    <div className="relative mx-auto hidden w-full max-w-md md:block lg:col-span-6" aria-hidden="true">
+                    {/* Kanan: kartu Try Out Akbar selama pendaftaran dibuka, selain itu pratinjau suasana belajar */}
+                    <TryoutInviteCard {...tryout} />
+                    {tryout.status === 'closed' && <div className="relative mx-auto hidden w-full max-w-md md:block lg:col-span-6" aria-hidden="true">
                         <div className="absolute inset-6 rotate-3 rounded-[2.5rem] bg-gradient-to-br from-[#030C4D] to-[#2563EB]" />
                         <div className="relative space-y-4 rounded-[2.5rem] border border-slate-200 bg-white p-6 shadow-2xl shadow-slate-300/50 sm:p-7">
                             <div className="flex items-center justify-between">
@@ -170,7 +174,7 @@ export default function LandingHero({ currentUser }: LandingHeroProps) {
                             </div>
                         </div>
 
-                    </div>
+                    </div>}
 
                 </div>
             </div>

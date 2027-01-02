@@ -189,6 +189,7 @@ export default function Sidebar({
                                 ) : (
                                     <Link
                                         href={item.href}
+                                        {...(item.href.startsWith('https:') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                                         className={`menu-btn ${isActive ? 'active' : ''}`}
                                         onClick={handleItemClick}
                                     >
